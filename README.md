@@ -4,7 +4,7 @@
 
 - Martino Nervi - 111829
 - Francisco Serrano - 111813
-- Nacho - 110884
+- Ignacio Zanoni Mutti - 110884
 
 ## Índice
 

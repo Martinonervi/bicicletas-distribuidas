@@ -180,6 +180,8 @@ Proceso estación
 | Nueva estación líder  | `Coordinator { lider_id, lider_addr }` | Actualiza el líder conocido                                         |
 | Cualquier estación  | `Heartbeat` | Responde `HeartbeatAck`                                   |
 | Cualquier estación  | `HeartbeatAck` | Confirma que sigue vivo                                             |
+| Líder | `AlquilerForzadoCerrado { bici_id, user_id, monto }` | Cierra el alquiler en `EstadoLocal` marcándolo como cerrado por penalidad |
+| Líder | `DevolucionCrossStation { bici_id, user_id, monto }` | Cierra el alquiler en `EstadoLocal` cuando la bici fue devuelta en otra estación |
 
 **Protocolo:** TCP. Acepta conexiones de apps (puerto de apps) y mantiene conexiones salientes hacia el líder y pagos (gestionadas por `ActorRed`). Serialización JSON sobre el stream.
 
@@ -201,6 +203,7 @@ enum RolEstacion {
         estado_global: HashMap<StationId, EstadoEstacion>,
         alquileres_activos: HashMap<BiciId, AlquilerInfo>, //todos los alquileres activos
         eventos_pendientes: VecDeque<Evento>,
+        monitor_handle: JoinHandle<()>, //tarea periódica que detecta alquileres vencidos
     },
     Normal { lider_addr: SocketAddr },
 }
@@ -244,6 +247,8 @@ Nota: los relojes de Lamport son un tema que aún no fue dictado en la cursada a
 | Estación | `DisponibilidadRes { estaciones }` | Todas las estaciones del sistema ordenadas por distancia a la ubicación consultada, cada una con su disponibilidad actual |
 | Estación | `AlquilerInfoRes { user_id, station_origen, inicio, token_preauth }` | Responde a `ConsultarAlquiler`; permite devoluciones cross-station |
 | Estación | `SyncOk { ids_confirmados }` | Confirma eventos recibidos |
+| Estación origen | `DevolucionCrossStation { bici_id, user_id, monto }` | Notifica a la estación donde se originó el alquiler que la bici fue devuelta en otra estación, para que cierre el alquiler en su `EstadoLocal` |
+| Estación origen | `AlquilerForzadoCerrado { bici_id, user_id, monto }` | El líder detectó un alquiler vencido, cobró la penalidad a pagos y notifica a la estación para que cierre el alquiler en su estado local |
 
 **Mensajes que recibe** (en su rol de líder, desde otras estaciones):
 
@@ -302,6 +307,8 @@ De la red (TCP):
 | Líder (TCP) | `DisponibilidadRes { estaciones }` | Reenvía al Coordinador vía mpsc |
 | Líder (TCP) | `AlquilerInfoRes { user_id, station_origen, inicio, token_preauth }` | Reenvía al Coordinador vía mpsc |
 | Líder (TCP) | `SyncOk { ids_confirmados }` | Reenvía al Coordinador vía mpsc |
+| Líder (TCP) | `DevolucionCrossStation { bici_id, user_id, monto }` | Reenvía al Coordinador vía mpsc |
+| Líder (TCP) | `AlquilerForzadoCerrado { bici_id, user_id, monto }` | Reenvía al Coordinador vía mpsc |
 | Pagos (TCP) | `PagosResp::Ok { alquiler_id, token }` | Reenvía al Coordinador como `PagosReady` |
 | Pagos (TCP) | `PagosResp::Rechazado { alquiler_id, motivo }` | Reenvía al Coordinador como `PagosAbort` |
 
@@ -315,6 +322,8 @@ Al Coordinador (mpsc) — traducciones de respuestas externas:
 | Coordinador (mpsc) | `PagosAbort { alquiler_id, motivo }` | Pagos rechazó la pre-autorización |
 | Coordinador (mpsc) | `DisponibilidadRes { estaciones }` | Respuesta del líder a consulta de disponibilidad |
 | Coordinador (mpsc) | `AlquilerInfoRes { user_id, station_origen, inicio, token_preauth }` | Respuesta del líder a `ConsultarAlquiler` |
+| Coordinador (mpsc) | `DevolucionCrossStation { bici_id, user_id, monto }` | Notifica al coordinador que la bici fue devuelta en otra estación |
+| Coordinador (mpsc) | `AlquilerForzadoCerrado { bici_id, user_id, monto }` | Notifica al coordinador que el líder cerró el alquiler por penalidad |
 | Coordinador (mpsc) | `Reconectado` | Conexión con líder/pagos restablecida |
 
 A la red (TCP):
@@ -543,6 +552,8 @@ struct EstadoCommit {
 | ActorRed (mpsc)        | `PagosAbort { alquiler_id, motivo }` | Pagos rechazó la pre-autorización |
 | ActorRed (mpsc)        | `AlquilerInfoRes { user_id, station_origen, inicio, token_preauth }` | Respuesta del líder a `ConsultarAlquiler` |
 | ActorRed (mpsc)        | `Reconectado` | Conexión con líder/pagos restablecida |
+| ActorRed (mpsc)        | `AlquilerForzadoCerrado { bici_id, user_id, monto }` | Cierra el alquiler en `EstadoLocal` marcándolo como cerrado por penalidad |
+| ActorRed (mpsc)        | `DevolucionCrossStation { bici_id, user_id, monto }` | Cierra el alquiler en `EstadoLocal` cuando la bici fue devuelta en otra estación |
 | StdinActor (mpsc)      | `BiciDetectada { slot_id, bici_id }` | Sensor detectó bici en slot |
 
 ---
@@ -668,6 +679,22 @@ Coordinador ejecuta solo la fase del slot
 Alquiler registrado sin pre-autorización, token_preauth = None
 Alquiler guardado en EstadoLocal con timestamp Lamport
 ActorRed encola el sync para cuando vuelva la red
+```
+
+### Caso: bicicleta nunca devuelta
+
+```
+[tarea MonitorAlquileres corre periódicamente en el líder]
+
+1. Líder itera alquileres_activos
+2. Detecta: bici_007 supero el UMBRAL de tiempo 
+3. Si token_preauth != None:
+   Líder → Pagos: Cobrar { token, MONTO_PENALIDAD }
+   Líder → station_origen: AlquilerForzadoCerrado { bici_id, user_id, monto }
+   station_origen cierra el alquiler en EstadoLocal marcándolo como cerrado por penalidad
+   Líder elimina el alquiler de alquileres_activos
+4. Si token_preauth == None (alquiler offline):
+   Líder loggea el caso — no hay token para cobrar
 ```
 
 ### Caso: devolución física offline

@@ -53,22 +53,22 @@ El sistema se compone de tres tipos de procesos independientes:
 ```rust
 struct App {
     user_id: UserId,
-    location: (f64, f64),
+    ubicacion: (f64, f64),
     estaciones: Vec<InfoEstacion>,       // leído de estaciones.json al arrancar
     alquiler_activo: Option<AlquilerActivo>,
 }
 
 struct AlquilerActivo {
     bici_id: BiciId,
-    station_id: StationId,
+    estacion_id: EstacionId,
     inicio: DateTime,
     token_preauth: Option<String>,       // None si se alquiló offline
 }
 
 struct InfoEstacion {
-    station_id: StationId,
+    estacion_id: EstacionId,
     addr: SocketAddr,
-    location: (f64, f64),
+    ubicacion: (f64, f64),
 }
 ```
 
@@ -76,7 +76,7 @@ struct InfoEstacion {
 
 | Destino | Mensaje | Descripción                                                                                                |
 |---|---|------------------------------------------------------------------------------------------------------------|
-| Estación | `ConsultarDisponibilidad { location }` | Pide estaciones cercanas ordenadas por proximidad al usuario |
+| Estación | `ConsultarDisponibilidad { ubicacion }` | Pide estaciones cercanas ordenadas por proximidad al usuario |
 | Estación | `SolicitarAlquiler { user_id, bici_id }` | Inicia alquiler de la bici elegida por el usuario                                                        |
 | Estación | `DevolverBici { user_id, bici_id, inicio, token_preauth }` | Devuelve bici                                                                                              |
 
@@ -169,7 +169,7 @@ Proceso estación
 
 | Origen | Mensaje | Descripción                                                         |
 |---|---|---------------------------------------------------------------------|
-| App | `ConsultarDisponibilidad { location }` | Pide estaciones cercanas ordenadas por proximidad al usuario |
+| App | `ConsultarDisponibilidad { ubicacion }` | Pide estaciones cercanas ordenadas por proximidad al usuario |
 | App | `SolicitarAlquiler { user_id, bici_id }` | Inicia alquiler de la bici elegida por el usuario                   |
 | App | `DevolverBici { user_id, bici_id, inicio, token_preauth }` | Devuelve bici                                                       |
 | Pagos | `PagosResp::Ok { alquiler_id, token }` | Pre-autorización o cobro aceptado                                   |

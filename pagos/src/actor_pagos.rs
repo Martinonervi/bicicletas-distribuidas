@@ -29,7 +29,6 @@ impl Actor for ActorPagos {
 }
 
 // Mensajes
-
 #[derive(Message)]
 #[rtype(result = "PagosResp")]
 pub struct PreAutorizar {

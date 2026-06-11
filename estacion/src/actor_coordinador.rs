@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use actix::{Actor, Context, Handler, Message, MessageResult, Addr, AsyncContext};
-use crate::actor_slot::*; //usas crate cuando pertenece a este mismo crate, si es extreno no
+use tokio::sync::mpsc::Sender;
+use crate::actor_slot::*;
+use crate::actor_red::MsgPagos;
 use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId};
 use crate::config::EstacionConfig;
 
@@ -31,15 +33,14 @@ pub struct ActorCoordinador {
     slots_disponibles: HashMap<SlotId, Addr<ActorSlot>>,
     alquileres_activos: HashMap<BiciId, AlquilerInfo>,
     alquileres_pendientes: HashMap<AlquilerId, EstadoCommit>,
-    //actor_red: ....,
+    red_tx: Sender<MsgPagos>,
     //cache: ... ,
     rol_estacion: RolEstacion,
     proximo_alquiler_id: u32
 }
 
 impl ActorCoordinador {
-    pub fn new(cfg: EstacionConfig) -> Self {
-        //rust evalua el self como un conjunto, move + prestamo no pueden estar junto, por eso esto afuera
+    pub fn new(cfg: EstacionConfig, red_tx: Sender<MsgPagos>) -> Self {
         let slots_config = cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
         Self {
             estacion_id: cfg.estacion_id,
@@ -49,6 +50,7 @@ impl ActorCoordinador {
             slots_disponibles: HashMap::new(),
             alquileres_activos: HashMap::new(),
             alquileres_pendientes: HashMap::new(),
+            red_tx,
             rol_estacion: RolEstacion::Normal,
             proximo_alquiler_id: 0,
         }
@@ -102,9 +104,14 @@ impl Handler<SolicitarAlquiler> for ActorCoordinador {
             alquiler_id,
             user_id: msg.user_id,
             bici_id: msg.bici_id,
-        })
+        });
 
         //le mando a pagos
+        let _ = self.red_tx.try_send(MsgPagos::PreAutorizar {
+            alquiler_id,
+            user_id: msg.user_id,
+            monto: 100.0, // monto fijo por ahora
+        });
 
     }
 }
@@ -133,6 +140,11 @@ impl Handler<SlotListo> for ActorCoordinador {
                 token: estado.token.unwrap(),
                 user_id: estado.user_id,
             });
+        } else {
+            // fue abortado, tengo que revertir el slot
+            //if let Some(slot_addr) = self.slots.get(&msg.slot_id) { // tengo q agregar slot_id al msj
+             //   slot_addr.do_send(AbortSlot { bici_id: 0 });
+           // }
         }
     }
 }
@@ -148,7 +160,10 @@ impl Handler<SlotOcupado> for ActorCoordinador {
     fn handle(&mut self, msg: SlotOcupado, ctx: &mut Context<Self>)  {
         if let Some(estado_commit) = self.alquileres_pendientes.remove(&msg.alquiler_id) {
             if let Some(slot_addr) = self.slots.get(&estado_commit.slot_id) {
-                self.slots_disponibles.insert(estado_commit.slot_id, slot_addr.clone());
+                self.slots_disponibles.insert(estado_commit.slot_id.clone(), slot_addr.clone());
+            }
+            if let Some(token) = estado_commit.token {
+                let _ = self.red_tx.try_send(MsgPagos::Revertir { token });
             }
         }
     }
@@ -159,14 +174,14 @@ impl Handler<SlotOcupado> for ActorCoordinador {
 #[rtype(result = "()")]
 pub struct PagosOk {
     pub alquiler_id: AlquilerId,
-    token: String
+    pub token: String
 }
 impl Handler<PagosOk> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, msg: PagosOk, ctx: &mut Context<Self>)  {
         if let Some(estado) = self.alquileres_pendientes.get_mut(&msg.alquiler_id) {
             estado.pagos_listo = true;
-            estado.token = Some(msg.token);
+            estado.token = Some(msg.token.clone());
             if !estado.slot_listo {
                 return; // todavía falta slot
             }
@@ -180,6 +195,9 @@ impl Handler<PagosOk> for ActorCoordinador {
                 token: estado.token.unwrap(),
                 user_id: estado.user_id,
             });
+        } else {
+            // try send me devuelve result, y el compilador quiere q lo maneje, por eso el let
+            let _ = self.red_tx.try_send(MsgPagos::Revertir { token: msg.token });
         }
     }
 }
@@ -221,6 +239,10 @@ impl Handler<BiciDetectada> for ActorCoordinador {
 
         let Some(slot_addr) = self.slots.get(&msg.slot_id) else { return };
         slot_addr.do_send(LiberarSlot {bici_id: msg.bici_id});
-        //tengo que cobrarle al usuario 
+        //tengo que cobrarle al usuario
+        let _ = self.red_tx.try_send(MsgPagos::Cobrar {
+            token: alquiler.token,
+            monto_real: 50.0,
+        });
     }
 }

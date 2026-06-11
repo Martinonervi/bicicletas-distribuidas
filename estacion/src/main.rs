@@ -1,9 +1,11 @@
 mod actor_slot;
 mod actor_coordinador;
 mod config;
+mod actor_red;
 
 use actix::Actor;
 use actor_coordinador::*;
+use actor_red::ActorRed;
 use config::EstacionConfig;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -14,7 +16,13 @@ async fn main() {
     let contenido = std::fs::read_to_string(path).unwrap();
     let cfg: EstacionConfig = serde_json::from_str(&contenido).unwrap();
 
-    let coord_addr = ActorCoordinador::new(cfg).start();
+    let pagos_addr = "127.0.0.1:8081".parse().unwrap();
+    let (red_tx, red_rx) = tokio::sync::mpsc::channel(32);
+
+    let coord_addr = ActorCoordinador::new(cfg, red_tx).start();
+
+    let actor_red = ActorRed::new(pagos_addr, red_rx, coord_addr.clone());
+    actor_red.conectar_pagos().await;
 
     // lector de stdin
     let coord_addr_clone = coord_addr.clone();
@@ -30,6 +38,22 @@ async fn main() {
             }
         }
     });
+
+    // listener TCP para conexiones de apps
+    // let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await.unwrap();
+    // let coord_addr_listener = coord_addr.clone();
+    // tokio::spawn(async move {
+    //     loop {
+    //         let (socket, _) = listener.accept().await.unwrap();
+    //         let (reader, writer) = socket.into_split();
+    //         let conexion_addr = ConexionActor::new(writer).start();
+    //         let coord = coord_addr_listener.clone();
+    //         tokio::spawn(async move {
+    //             // leer mensajes del socket y mandarlos al coordinador
+    //             // pasando conexion_addr para que el coordinador pueda responder
+    //         });
+    //     }
+    // });
 
     // mantener el proceso vivo
     tokio::signal::ctrl_c().await.unwrap();

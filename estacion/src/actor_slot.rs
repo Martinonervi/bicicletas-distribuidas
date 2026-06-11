@@ -31,7 +31,6 @@ pub struct PrepareSlot {
     pub alquiler_id: AlquilerId,
     pub user_id: u32,
     pub bici_id: u32,
-    pub coordinador: Addr<ActorCoordinador>,
 }
 
 #[derive(Message)]

@@ -115,6 +115,7 @@ name = "estacion"
 version = "0.1.0"
 dependencies = [
  "actix",
+ "tipos",
  "tokio",
 ]
 
@@ -348,6 +349,10 @@ dependencies = [
  "quote",
  "unicode-ident",
 ]
+
+[[package]]
+name = "tipos"
+version = "0.1.0"
 
 [[package]]
 name = "tokio"

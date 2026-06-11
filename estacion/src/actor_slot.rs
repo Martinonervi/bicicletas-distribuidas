@@ -1,5 +1,6 @@
-use actix::{Actor, Context, Handler, Message, MessageResult};
-
+use actix::{Actor, Context, Handler, Message, MessageResult, Addr};
+use tipos::AlquilerId;
+use crate::actor_coordinador::*;
 pub enum EstadoSlot {
     Disponible,
     EnTransaccion,
@@ -10,11 +11,12 @@ pub struct ActorSlot {
     slot_id: u32,
     bici_id: Option<u32>,
     estado: EstadoSlot,
+    addr_coord: Addr<ActorCoordinador>
 }
 
 impl ActorSlot {
-    pub fn new(slot_id: u32, bici_id: u32) -> Self {
-        Self { slot_id, bici_id: Some(bici_id), estado: EstadoSlot::Disponible }
+    pub fn new(slot_id: u32, bici_id: u32, addr_coord: Addr<ActorCoordinador>) -> Self {
+        Self { slot_id, bici_id: Some(bici_id), estado: EstadoSlot::Disponible, addr_coord }
     }
 }
 
@@ -22,50 +24,53 @@ impl Actor for ActorSlot {
     type Context = Context<Self>;
 }
 
-pub enum SlotResp {
-    Listo { alquiler_id: u32 },
-    Ocupado { alquiler_id: u32 },
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct PrepareSlot {
+    pub alquiler_id: AlquilerId,
+    pub user_id: u32,
+    pub bici_id: u32,
+    pub coordinador: Addr<ActorCoordinador>,
 }
 
 #[derive(Message)]
-#[rtype(result = "SlotResp")]
-pub struct PrepareSlot {
-    pub alquiler_id: u32,
-    pub user_id: u32,
+#[rtype(result = "()")]
+pub struct CommitSlot {
+    pub alquiler_id: u32
+}
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct AbortSlot {
     pub bici_id: u32,
 }
 
 #[derive(Message)]
 #[rtype(result = "()")]
-pub struct CommitSlot {}
-
-#[derive(Message)]
-#[rtype(result = "()")]
-pub struct AbortSlot {}
-
-#[derive(Message)]
-#[rtype(result = "()")]
 pub struct LiberarSlot {
-    bici_id: u32,
+    pub bici_id: u32,
 }
 
+
+//le llega PrepareSlot, si esta libre le manda SlotListo, sino SlotOcupado
 impl Handler<PrepareSlot> for ActorSlot {
-    type Result = MessageResult<PrepareSlot>;
+    type Result = ();
 
     fn handle(&mut self, msg: PrepareSlot, _ctx: &mut Context<Self>) -> Self::Result {
         match self.estado {
             EstadoSlot::Disponible => {
                 self.estado = EstadoSlot::EnTransaccion;
-                MessageResult(SlotResp::Listo { alquiler_id: msg.alquiler_id })
+                self.addr_coord.do_send(SlotListo{alquiler_id: msg.alquiler_id});
             }
-            _ => MessageResult(SlotResp::Ocupado { alquiler_id: msg.alquiler_id }),
+            _ => self.addr_coord.do_send(SlotOcupado{alquiler_id: msg.alquiler_id})
+
         }
     }
 }
 
 impl Handler<CommitSlot> for ActorSlot {
     type Result = ();
-
     fn handle(&mut self, _msg: CommitSlot, _ctx: &mut Context<Self>) {
         self.bici_id = None;
         self.estado = EstadoSlot::Alquilada;
@@ -74,7 +79,6 @@ impl Handler<CommitSlot> for ActorSlot {
 
 impl Handler<AbortSlot> for ActorSlot {
     type Result = ();
-
     fn handle(&mut self, _msg: AbortSlot, _ctx: &mut Context<Self>) {
         self.estado = EstadoSlot::Disponible;
     }
@@ -82,7 +86,6 @@ impl Handler<AbortSlot> for ActorSlot {
 
 impl Handler<LiberarSlot> for ActorSlot {
     type Result = ();
-
     fn handle(&mut self, msg: LiberarSlot, _ctx: &mut Context<Self>) {
         self.bici_id = Some(msg.bici_id);
         self.estado = EstadoSlot::Disponible;

@@ -3,5 +3,6 @@ members = [
     "pagos",
     "app",
     "estacion",
+    "tipos",
 ]
 resolver = "2"

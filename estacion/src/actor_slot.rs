@@ -1,4 +1,4 @@
-use actix::{Actor, Context, Handler, Message, MessageResult, Addr};
+use actix::{Actor, Context, Handler, Message, MessageResult, Addr, AsyncContext};
 use tipos::AlquilerId;
 use crate::actor_coordinador::*;
 pub enum EstadoSlot {
@@ -56,13 +56,13 @@ pub struct LiberarSlot {
 impl Handler<PrepareSlot> for ActorSlot {
     type Result = ();
 
-    fn handle(&mut self, msg: PrepareSlot, _ctx: &mut Context<Self>) -> Self::Result {
+    fn handle(&mut self, msg: PrepareSlot, ctx: &mut Context<Self>) -> Self::Result {
         match self.estado {
             EstadoSlot::Disponible => {
                 self.estado = EstadoSlot::EnTransaccion;
-                self.addr_coord.do_send(SlotListo{alquiler_id: msg.alquiler_id});
+                self.addr_coord.do_send(SlotListo{alquiler_id: msg.alquiler_id, addr_slot: ctx.address()});
             }
-            _ => self.addr_coord.do_send(SlotOcupado{alquiler_id: msg.alquiler_id})
+            _ => self.addr_coord.do_send(SlotOcupado{alquiler_id: msg.alquiler_id, addr_slot: ctx.address()})
 
         }
     }

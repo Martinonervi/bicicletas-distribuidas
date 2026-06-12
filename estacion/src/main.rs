@@ -2,12 +2,16 @@ mod actor_slot;
 mod actor_coordinador;
 mod config;
 mod actor_red;
+mod actor_conexion;
+mod mensajes;
 
 use actix::Actor;
 use actor_coordinador::*;
 use actor_red::ActorRed;
 use config::EstacionConfig;
 use tokio::io::{AsyncBufReadExt, BufReader};
+use actor_conexion::*;
+use mensajes::*;
 
 #[actix::main]
 async fn main() {
@@ -40,20 +44,36 @@ async fn main() {
     });
 
     // listener TCP para conexiones de apps
-    // let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await.unwrap();
-    // let coord_addr_listener = coord_addr.clone();
-    // tokio::spawn(async move {
-    //     loop {
-    //         let (socket, _) = listener.accept().await.unwrap();
-    //         let (reader, writer) = socket.into_split();
-    //         let conexion_addr = ConexionActor::new(writer).start();
-    //         let coord = coord_addr_listener.clone();
-    //         tokio::spawn(async move {
-    //             // leer mensajes del socket y mandarlos al coordinador
-    //             // pasando conexion_addr para que el coordinador pueda responder
-    //         });
-    //     }
-    // });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await.unwrap();
+    let coord_addr_listener = coord_addr.clone();
+    tokio::spawn(async move {
+        loop {
+            let (socket, _) = listener.accept().await.unwrap();
+            let (reader, writer) = socket.into_split();
+            let conexion_addr = ConexionActor::new(writer).start();
+            let coord = coord_addr_listener.clone();
+            tokio::spawn(async move {
+                let mut lineas = BufReader::new(reader).lines();
+                while let Some(linea) = lineas.next_line().await.unwrap() {
+                    let msg: MsgApp = match serde_json::from_str(&linea) {
+                        Ok(m) => m,
+                        Err(e) => { eprintln!("Error deserializando: {}", e); continue; }
+                    };
+                    match msg {
+                        MsgApp::SolicitarAlquiler { user_id, slot_id, bici_id } => {
+                            coord.do_send(SolicitarAlquiler {
+                                user_id, slot_id, bici_id,
+                                resp_addr: conexion_addr.clone(),
+                            });
+                        }
+                        MsgApp::ConsultarDisponibilidad { ubicacion } => {
+                            // depende del lider esto
+                        }
+                    }
+                }
+            });
+        }
+    });
 
     // mantener el proceso vivo
     tokio::signal::ctrl_c().await.unwrap();

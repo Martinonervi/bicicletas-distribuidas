@@ -12,10 +12,10 @@ pub struct EnviarRespuesta(pub RespEstacion);
 
 
 pub struct ConexionActor {
-    reader: Option<OwnedReadHalf>,
-    writer: Option<OwnedWriteHalf>,
+    reader: Option<OwnedReadHalf>, //skt
+    writer: Option<OwnedWriteHalf>, //skt
     coord_addr: Addr<ActorCoordinador>,
-    writer_tx: Option<Sender<String>>,
+    writer_tx: Option<Sender<String>>, //canal interno para escribirle al cliente
 }
 
 impl ConexionActor {
@@ -31,6 +31,8 @@ impl Actor for ConexionActor {
         let (sender, mut receiver) = tokio::sync::mpsc::channel::<String>(32);
         self.writer_tx = Some(sender);
         let mut writer = self.writer.take().unwrap();
+
+        //channel para escribirle al cliente, los handlers le mandan msjs
         tokio::spawn(async move {
             while let Some(msg) = receiver.recv().await {
                 writer.write_all(format!("{}\n", msg).as_bytes()).await.unwrap();
@@ -40,6 +42,8 @@ impl Actor for ConexionActor {
         let reader = self.reader.take().unwrap();
         let coord = self.coord_addr.clone();
         let self_addr = ctx.address();
+
+        //lee del cliente y le manda al coordinador
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -70,6 +74,8 @@ impl Actor for ConexionActor {
         });
     }
 }
+
+//Nota: cada tipo de msj podria ser un handler, en este caso que solo reenvia no se cuanto sentido tiene
 
 impl Handler<EnviarRespuesta> for ConexionActor {
     type Result = ();

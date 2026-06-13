@@ -1,9 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
-use tokio::sync::mpsc::Sender;
 use crate::actor_slot::*;
-use crate::actor_red::{MsgPagos, MsgRed};
+use crate::actor_red::{ActorRed, MsgPagos, MsgRed};
 use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion, ALQUILERES_POR_ESTACION};
 use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::actor_conexion::{ConexionActor, EnviarRespuesta};
@@ -37,7 +36,7 @@ pub struct ActorCoordinador {
     //saque slots disponibles
     alquileres_activos: HashMap<BiciId, AlquilerInfo>,
     alquileres_pendientes: HashMap<AlquilerId, EstadoCommit>,
-    red_tx: Sender<MsgRed>,
+    red_addr: Addr<ActorRed>,
     estaciones_conocidas: Vec<InfoEstacionConfig>,
     cache_estaciones: HashMap<EstacionId, InfoEstacion>,
     consultas_pendientes: VecDeque<Addr<ConexionActor>>,
@@ -49,7 +48,7 @@ pub struct ActorCoordinador {
 }
 
 impl ActorCoordinador {
-    pub fn new(cfg: EstacionConfig, red_tx: Sender<MsgRed>) -> Self {
+    pub fn new(cfg: EstacionConfig, red_addr: Addr<ActorRed>) -> Self {
         let slots_config = cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
         Self {
             estacion_id: cfg.estacion_id,
@@ -58,7 +57,7 @@ impl ActorCoordinador {
             slots: HashMap::new(),
             alquileres_activos: HashMap::new(),
             alquileres_pendientes: HashMap::new(),
-            red_tx,
+            red_addr,
             estaciones_conocidas: cfg.estaciones,
             cache_estaciones: HashMap::new(),
             consultas_pendientes: VecDeque::new(),
@@ -72,7 +71,7 @@ impl ActorCoordinador {
 
     fn enviar_bully(&self, dest_id: EstacionId, msg: BullyMsg) {
         if let Some(est) = self.estaciones_conocidas.iter().find(|e| e.estacion_id == dest_id) {
-            let _ = self.red_tx.try_send(MsgRed::EnviarBully {
+            self.red_addr.do_send(MsgRed::EnviarBully {
                 dest_addr: est.addr.clone(),
                 msg,
             });
@@ -121,7 +120,7 @@ impl ActorCoordinador {
         //commit slot
         slot_addr.do_send(CommitSlot { alquiler_id });
         //commit pagos
-        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
+        self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
 
         let token = estado.token.unwrap();
         self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
@@ -181,7 +180,7 @@ impl ActorCoordinador {
             println!("DevolverBiciRemota: no se encontró dueño para bici {}", bici_id);
             return;
         };
-        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
+        self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token,
             monto_real: 50.0,
         }));
@@ -293,7 +292,7 @@ impl Handler<SolicitarAlquiler> for ActorCoordinador {
         });
 
         //pagos
-        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::PreAutorizar {
+        self.red_addr.do_send(MsgRed::Pagos(MsgPagos::PreAutorizar {
             alquiler_id,
             user_id: msg.user_id,
             monto: 100.0, // monto fijo por ahora, en un futuro tiempo tmb
@@ -341,7 +340,7 @@ impl Handler<SlotOcupado> for ActorCoordinador {
     fn handle(&mut self, msg: SlotOcupado, ctx: &mut Context<Self>) {
         if let Some(estado_commit) = self.alquileres_pendientes.remove(&msg.alquiler_id) {
             if let Some(token) = estado_commit.token {
-                let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Revertir { token }));
+                self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Revertir { token }));
             }
             estado_commit.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
                 motivo: "el slot esta ocupado".to_string(),
@@ -368,7 +367,7 @@ impl Handler<PagosOk> for ActorCoordinador {
             }
         } else {
             // SlotOcupado llegó antes que PagosOk: revertir el token que acaba de llegar
-            let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Revertir { token: msg.token }));
+            self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Revertir { token: msg.token }));
             return;
         }
 
@@ -425,7 +424,7 @@ impl Handler<DevolverBici> for ActorCoordinador {
         };
 
         let monto = 50.0; // TODO: calcular según tiempo
-        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
+        self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token: alquiler.token,
             monto_real: monto,
         }));
@@ -449,7 +448,7 @@ impl Handler<BiciDetectada> for ActorCoordinador {
         slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
 
         if let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) {
-            let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
+            self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
                 token: alquiler.token,
                 monto_real: 50.0,
             }));

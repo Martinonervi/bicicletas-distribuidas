@@ -2,8 +2,12 @@
   "estacion_id": 2,
   "ubicacion": [3.0, 4.0],
   "puerto_app": 9002,
+  "puerto_estaciones": 9102,
   "slots": [
     { "slot_id": 1, "bici_id": 3 },
     { "slot_id": 2, "bici_id": 4 }
+  ],
+  "estaciones": [
+    { "estacion_id": 1, "addr": "127.0.0.1:9101" }
   ]
 }

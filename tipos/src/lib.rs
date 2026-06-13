@@ -23,7 +23,17 @@ pub enum RespEstacion {
     DisponibilidadRes { estaciones: Vec<InfoEstacion> },
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(tag = "tipo")]
+pub enum BullyMsg {
+    Election { estacion_id: EstacionId },
+    Ok { estacion_id: EstacionId },
+    Coordinator { lider_id: EstacionId },
+    Heartbeat { estacion_id: EstacionId },
+    ActualizarEstado { info: InfoEstacion },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct InfoEstacion {
     pub station_id: EstacionId,
     pub ubicacion: (f64, f64),

@@ -1,11 +1,13 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
 use tokio::sync::mpsc::Sender;
 use crate::actor_slot::*;
-use crate::actor_red::MsgPagos;
-use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion};
-use crate::config::EstacionConfig;
+use crate::actor_red::{MsgPagos, MsgRed};
+use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion};
+use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::actor_conexion::{ConexionActor, EnviarRespuesta};
+use crate::actor_coordinador::RolEstacion::Lider;
 
 struct AlquilerInfo {
     token: String,
@@ -14,7 +16,7 @@ struct AlquilerInfo {
 
 enum RolEstacion {
     Lider,
-    Normal
+    Normal { lider_id: Option<EstacionId> },
 }
 
 struct EstadoCommit {
@@ -35,14 +37,17 @@ pub struct ActorCoordinador {
     //saque slots disponibles
     alquileres_activos: HashMap<BiciId, AlquilerInfo>,
     alquileres_pendientes: HashMap<AlquilerId, EstadoCommit>,
-    red_tx: Sender<MsgPagos>,
-    //cache: ... ,
+    red_tx: Sender<MsgRed>,
+    estaciones_conocidas: Vec<InfoEstacionConfig>,
+    cache_estaciones: HashMap<EstacionId, InfoEstacion>,
     rol_estacion: RolEstacion,
-    proximo_alquiler_id: u32
+    proximo_alquiler_id: u32,
+    en_eleccion: bool,
+    last_heartbeat: Instant,
 }
 
 impl ActorCoordinador {
-    pub fn new(cfg: EstacionConfig, red_tx: Sender<MsgPagos>) -> Self {
+    pub fn new(cfg: EstacionConfig, red_tx: Sender<MsgRed>) -> Self {
         let slots_config = cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
         Self {
             estacion_id: cfg.estacion_id,
@@ -52,8 +57,56 @@ impl ActorCoordinador {
             alquileres_activos: HashMap::new(),
             alquileres_pendientes: HashMap::new(),
             red_tx,
-            rol_estacion: RolEstacion::Normal,
+            estaciones_conocidas: cfg.estaciones,
+            cache_estaciones: HashMap::new(),
+            rol_estacion: RolEstacion::Normal { lider_id: None },
             proximo_alquiler_id: 0,
+            en_eleccion: false,
+            last_heartbeat: Instant::now(),
+        }
+    }
+
+    fn enviar_bully(&self, dest_id: EstacionId, msg: BullyMsg) {
+        if let Some(est) = self.estaciones_conocidas.iter().find(|e| e.estacion_id == dest_id) {
+            let _ = self.red_tx.try_send(MsgRed::EnviarBully {
+                dest_addr: est.addr.clone(),
+                msg,
+            });
+        }
+    }
+
+    fn iniciar_eleccion(&mut self, ctx: &mut Context<Self>) {
+        if self.en_eleccion { return; }
+        println!("ESTACION {}: iniciando elección", self.estacion_id);
+        self.en_eleccion = true;
+        let mayores: Vec<EstacionId> = self.estaciones_conocidas.iter()
+            .filter(|e| e.estacion_id > self.estacion_id)
+            .map(|e| e.estacion_id)
+            .collect();
+
+        if mayores.is_empty() {
+            self.asumir_liderazgo();
+            return;
+        }
+        for id in mayores {
+            self.enviar_bully(id, BullyMsg::Election { estacion_id: self.estacion_id });
+        }
+        ctx.run_later(Duration::from_secs(3), |act, _ctx| {
+            if act.en_eleccion {
+                act.asumir_liderazgo();
+            }
+        });
+    }
+
+    fn asumir_liderazgo(&mut self) {
+        println!("ESTACION {}: soy el nuevo líder", self.estacion_id);
+        self.en_eleccion = false;
+        self.rol_estacion = RolEstacion::Lider;
+        let ids: Vec<EstacionId> = self.estaciones_conocidas.iter()
+            .map(|e| e.estacion_id)
+            .collect();
+        for id in ids {
+            self.enviar_bully(id, BullyMsg::Coordinator { lider_id: self.estacion_id });
         }
     }
 
@@ -61,7 +114,7 @@ impl ActorCoordinador {
         //commit slot
         slot_addr.do_send(CommitSlot { alquiler_id });
         //commit pagos
-        let _ = self.red_tx.try_send(MsgPagos::Commit { alquiler_id });
+        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
 
         let token = estado.token.unwrap();
         self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
@@ -76,6 +129,25 @@ impl ActorCoordinador {
             inicio: "now".to_string(),
         }));
         println!("usuario a reservado bici: {}", estado.bici_id);
+        self.actualizar_estado_lider();
+
+    }
+    fn actualizar_estado_lider(&self) {
+        let RolEstacion::Normal { lider_id: Some(lider_id) } = self.rol_estacion else { return };
+
+        let bicis_disponibles: Vec<BiciId> = self.slots_config.iter()
+            .map(|(_, bici_id)| *bici_id)
+            .filter(|bici_id| !self.alquileres_activos.contains_key(bici_id))
+            .collect();
+
+        self.enviar_bully(lider_id, BullyMsg::ActualizarEstado {
+            info: InfoEstacion {
+                station_id: self.estacion_id,
+                ubicacion: self.ubicacion,
+                bicis_disponibles,
+                slots_libres: self.slots.len() - self.alquileres_activos.len(),
+            }
+        });
     }
 }
 
@@ -87,6 +159,25 @@ impl Actor for ActorCoordinador {
             let addr = ActorSlot::new(*slot_id, *bici_id, ctx.address()).start();
             self.slots.insert(*slot_id, addr.clone());
         }
+        self.iniciar_eleccion(ctx);
+
+        ctx.run_interval(Duration::from_secs(2), |act, ctx| {
+            match act.rol_estacion {
+                RolEstacion::Lider => {
+                    let ids: Vec<EstacionId> = act.estaciones_conocidas.iter()
+                        .map(|e| e.estacion_id)
+                        .collect();
+                    for id in ids {
+                        act.enviar_bully(id, BullyMsg::Heartbeat { estacion_id: act.estacion_id });
+                    }
+                }
+                RolEstacion::Normal { .. } => {
+                    if !act.en_eleccion && act.last_heartbeat.elapsed() > Duration::from_secs(5) {
+                        act.iniciar_eleccion(ctx);
+                    }
+                }
+            }
+        });
     }
 }
 
@@ -138,11 +229,11 @@ impl Handler<SolicitarAlquiler> for ActorCoordinador {
         });
 
         //pagos
-        let _ = self.red_tx.try_send(MsgPagos::PreAutorizar {
+        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::PreAutorizar {
             alquiler_id,
             user_id: msg.user_id,
             monto: 100.0, // monto fijo por ahora, en un futuro tiempo tmb
-        });
+        }));
     }
 }
 
@@ -186,7 +277,7 @@ impl Handler<SlotOcupado> for ActorCoordinador {
     fn handle(&mut self, msg: SlotOcupado, ctx: &mut Context<Self>) {
         if let Some(estado_commit) = self.alquileres_pendientes.remove(&msg.alquiler_id) {
             if let Some(token) = estado_commit.token {
-                let _ = self.red_tx.try_send(MsgPagos::Revertir { token });
+                let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Revertir { token }));
             }
             estado_commit.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
                 motivo: "el slot esta ocupado".to_string(),
@@ -213,7 +304,7 @@ impl Handler<PagosOk> for ActorCoordinador {
             }
         } else {
             // SlotOcupado llegó antes que PagosOk: revertir el token que acaba de llegar
-            let _ = self.red_tx.try_send(MsgPagos::Revertir { token: msg.token });
+            let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Revertir { token: msg.token }));
             return;
         }
 
@@ -270,11 +361,12 @@ impl Handler<DevolverBici> for ActorCoordinador {
         };
 
         let monto = 50.0; // TODO: calcular según tiempo
-        let _ = self.red_tx.try_send(MsgPagos::Cobrar {
+        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token: alquiler.token,
             monto_real: monto,
-        });
+        }));
         msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
+        self.actualizar_estado_lider();
     }
 }
 
@@ -291,6 +383,7 @@ impl Handler<BiciDetectada> for ActorCoordinador {
     fn handle(&mut self, msg: BiciDetectada, ctx: &mut Context<Self>) {
         let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) else {
             // TODO: consultar al líder (devolución cross-station, día 3)
+            println!("BiciDetectada: bici {} no tiene alquiler activo", msg.bici_id);
             return;
         };
         //por cuestiones fisicas voy a asumir que el slot esta libre
@@ -298,9 +391,58 @@ impl Handler<BiciDetectada> for ActorCoordinador {
         let Some(slot_addr) = self.slots.get(&msg.slot_id) else { return };
         slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
         //tengo que cobrarle al usuario
-        let _ = self.red_tx.try_send(MsgPagos::Cobrar {
+        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token: alquiler.token,
             monto_real: 50.0,
-        });
+        }));
+        println!("BiciDetectada: cobrando alquiler bici {}", msg.bici_id);
+        self.actualizar_estado_lider();
+    }
+}
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct IncomingBully(pub BullyMsg); //tupla
+
+impl Handler<IncomingBully> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, msg: IncomingBully, ctx: &mut Context<Self>) {
+        match msg.0 {
+            BullyMsg::Election { estacion_id } => {
+                if estacion_id < self.estacion_id {
+                    self.enviar_bully(estacion_id, BullyMsg::Ok { estacion_id: self.estacion_id });
+                    self.iniciar_eleccion(ctx);
+                }
+            }
+            BullyMsg::Ok { .. } => {
+                self.en_eleccion = false;
+            }
+            BullyMsg::Coordinator { lider_id } => {
+                println!("ESTACION {}: nuevo líder es {}", self.estacion_id, lider_id);
+                self.en_eleccion = false;
+                self.rol_estacion = RolEstacion::Normal { lider_id: Some(lider_id) };
+                self.last_heartbeat = Instant::now();
+            }
+            BullyMsg::Heartbeat { .. } => {
+                self.last_heartbeat = Instant::now();
+            }
+            BullyMsg::ActualizarEstado { info } => {
+                self.cache_estaciones.insert(info.station_id, info);
+            }
+        }
+    }
+}
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct ConsultarDisponibilidad {
+    pub resp_addr: Addr<ConexionActor>,
+}
+impl Handler<ConsultarDisponibilidad> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, msg: ConsultarDisponibilidad, _ctx: &mut Context<Self>) {
+        let RolEstacion::Lider = self.rol_estacion else { return };
+        let estaciones: Vec<InfoEstacion> = self.cache_estaciones.values().cloned().collect();
+        msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
     }
 }

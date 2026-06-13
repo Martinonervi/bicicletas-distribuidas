@@ -3,7 +3,7 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc::Sender;
 use tipos::{MsgApp, RespEstacion};
-use crate::actor_coordinador::{ActorCoordinador, SolicitarAlquiler, DevolverBici};
+use crate::actor_coordinador::*;
 
 
 #[derive(Message)]
@@ -28,11 +28,11 @@ impl Actor for ConexionActor {
     type Context = Context<Self>;
 
     fn started(&mut self, ctx: &mut Context<Self>) {
-        let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(32);
-        self.writer_tx = Some(tx);
+        let (sender, mut receiver) = tokio::sync::mpsc::channel::<String>(32);
+        self.writer_tx = Some(sender);
         let mut writer = self.writer.take().unwrap();
         tokio::spawn(async move {
-            while let Some(msg) = rx.recv().await {
+            while let Some(msg) = receiver.recv().await {
                 writer.write_all(format!("{}\n", msg).as_bytes()).await.unwrap();
             }
         });
@@ -60,8 +60,10 @@ impl Actor for ConexionActor {
                             resp_addr: self_addr.clone(),
                         });
                     }
-                    MsgApp::ConsultarDisponibilidad { .. } => {
-                        // TODO: consultar al líder
+                    MsgApp::ConsultarDisponibilidad { ubicacion } => {
+                        coord.do_send(ConsultarDisponibilidad {
+                            resp_addr: self_addr.clone(),
+                        });
                     }
                 }
             }

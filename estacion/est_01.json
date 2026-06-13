@@ -1,0 +1,9 @@
+{
+  "estacion_id": 1,
+  "ubicacion": [0.0, 0.0],
+  "puerto_app": 9001,
+  "slots": [
+    { "slot_id": 1, "bici_id": 1 },
+    { "slot_id": 2, "bici_id": 2 }
+  ]
+}

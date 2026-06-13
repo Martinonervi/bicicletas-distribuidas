@@ -35,7 +35,10 @@ impl ActorRed {
     }
 
     pub async fn conectar_pagos(mut self) {
-        let stream = TcpStream::connect(self.pagos_addr).await.unwrap();
+        let stream = match TcpStream::connect(self.pagos_addr).await {
+            Ok(s) => s,
+            Err(e) => { eprintln!("No se pudo conectar a pagos: {e}"); return; }
+        };
         let (reader, mut writer) = stream.into_split();
 
         // task que lee respuestas de pagos y las manda al coordinador

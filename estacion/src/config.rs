@@ -5,6 +5,7 @@ use tipos::{EstacionId, SlotId, BiciId};
 pub struct EstacionConfig {
     pub estacion_id: EstacionId,
     pub ubicacion: (f64, f64),
+    pub puerto_app: u16,
     pub slots: Vec<SlotConfig>,
 }
 

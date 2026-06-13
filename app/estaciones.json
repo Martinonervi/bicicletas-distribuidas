@@ -1,11 +1,11 @@
 [
   {
-    "estacion_id": "est_01",
+    "estacion_id": 1,
     "addr": "127.0.0.1:9001",
     "ubicacion": [0.0, 0.0]
   },
   {
-    "estacion_id": "est_02",
+    "estacion_id": 2,
     "addr": "127.0.0.1:9002",
     "ubicacion": [3.0, 4.0]
   }

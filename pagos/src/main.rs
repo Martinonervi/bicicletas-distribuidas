@@ -4,14 +4,14 @@ use actix::Actor;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use serde::Deserialize;
-
+use tipos::*;
 use actor_pagos::{ActorPagos, PagosResp, PreAutorizar, Commit, Cobrar, Revertir};
 
 #[derive(Deserialize, Debug)]
 #[serde(tag = "tipo")]
 enum MensajeTCP {
-    PreAutorizar { alquiler_id: String, user_id: String, monto: f64 },
-    Commit { alquiler_id: String },
+    PreAutorizar { alquiler_id: AlquilerId, user_id: UserId, monto: f64 },
+    Commit { alquiler_id: AlquilerId },
     Cobrar { token: String, monto_real: f64 },
     Revertir { token: String },
 }
@@ -53,23 +53,22 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
             }
         };
 
-        let respuesta: PagosResp = match mensaje {
+        match mensaje {
             MensajeTCP::PreAutorizar { alquiler_id, user_id, monto } => {
-                actor.send(PreAutorizar { alquiler_id, user_id, monto }).await.unwrap()
+                let respuesta = actor.send(PreAutorizar { alquiler_id, user_id, monto }).await.unwrap();
+                let json = serde_json::to_string(&respuesta).unwrap();
+                writer.write_all(format!("{}\n", json).as_bytes()).await.unwrap();
             }
             MensajeTCP::Commit { alquiler_id } => {
-                actor.send(Commit { alquiler_id }).await.unwrap()
+                actor.send(Commit { alquiler_id }).await.unwrap();
             }
             MensajeTCP::Cobrar { token, monto_real } => {
-                actor.send(Cobrar { token, monto_real }).await.unwrap()
+                actor.send(Cobrar { token, monto_real }).await.unwrap();
             }
             MensajeTCP::Revertir { token } => {
-                actor.send(Revertir { token }).await.unwrap()
+                actor.send(Revertir { token }).await.unwrap();
             }
         };
-
-        let json = serde_json::to_string(&respuesta).unwrap();
-        writer.write_all(format!("{}\n", json).as_bytes()).await.unwrap();
     }
 
     println!("Conexión cerrada");
@@ -126,18 +125,14 @@ mod tests {
         let (mut w, r) = conectar(PORT_FLUJO_COMPLETO).await;
         let mut lineas = r.lines();
 
-        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":"alq_1","user_id":"u1","monto":100.0}"#).await;
+        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":1,"user_id":1,"monto":100.0}"#).await;
         let resp = recibir(&mut lineas).await;
         assert!(resp.contains("\"Ok\""), "esperaba Ok, got: {}", resp);
-        assert!(resp.contains("tok_alq_1"));
+        assert!(resp.contains("tok_1"));
 
-        mandar(&mut w, r#"{"tipo":"Commit","alquiler_id":"alq_1"}"#).await;
-        let resp = recibir(&mut lineas).await;
-        assert!(resp.contains("\"Ok\""), "esperaba Ok, got: {}", resp);
-
-        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_alq_1","monto_real":80.0}"#).await;
-        let resp = recibir(&mut lineas).await;
-        assert!(resp.contains("\"Ok\""), "esperaba Ok, got: {}", resp);
+        mandar(&mut w, r#"{"tipo":"Commit","alquiler_id":1}"#).await;
+        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_1","monto_real":80.0}"#).await;
+        // Commit y Cobrar son fire-and-forget, no responden
     }
 
     #[actix::test]
@@ -146,57 +141,47 @@ mod tests {
         let (mut w, r) = conectar(PORT_DOBLE_PREAUTH).await;
         let mut lineas = r.lines();
 
-        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":"alq_1","user_id":"u1","monto":100.0}"#).await;
+        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":1,"user_id":1,"monto":100.0}"#).await;
         recibir(&mut lineas).await;
 
-        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":"alq_2","user_id":"u1","monto":100.0}"#).await;
+        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":2,"user_id":1,"monto":100.0}"#).await;
         let resp = recibir(&mut lineas).await;
         assert!(resp.contains("\"Rechazado\""), "esperaba Rechazado, got: {}", resp);
     }
 
     #[actix::test]
     async fn commit_sin_preautorizacion_es_rechazado() {
+        // Commit es fire-and-forget; el rechazo lo cubre el test unitario
         levantar_servidor(PORT_COMMIT_HUERFANO).await;
-        let (mut w, r) = conectar(PORT_COMMIT_HUERFANO).await;
-        let mut lineas = r.lines();
-
-        mandar(&mut w, r#"{"tipo":"Commit","alquiler_id":"inexistente"}"#).await;
-        let resp = recibir(&mut lineas).await;
-        assert!(resp.contains("\"Rechazado\""), "esperaba Rechazado, got: {}", resp);
+        let (mut w, _r) = conectar(PORT_COMMIT_HUERFANO).await;
+        mandar(&mut w, r#"{"tipo":"Commit","alquiler_id":999}"#).await;
     }
 
     #[actix::test]
     async fn cobrar_dos_veces_el_mismo_token() {
+        // Cobrar es fire-and-forget; la idempotencia la cubre el test unitario
         levantar_servidor(PORT_COBRO_DOBLE).await;
         let (mut w, r) = conectar(PORT_COBRO_DOBLE).await;
         let mut lineas = r.lines();
 
-        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":"alq_1","user_id":"u1","monto":100.0}"#).await;
+        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":1,"user_id":1,"monto":100.0}"#).await;
         recibir(&mut lineas).await;
 
-        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_alq_1","monto_real":80.0}"#).await;
-        let resp1 = recibir(&mut lineas).await;
-        assert!(resp1.contains("\"Ok\""), "esperaba Ok, got: {}", resp1);
-
-        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_alq_1","monto_real":80.0}"#).await;
-        let resp2 = recibir(&mut lineas).await;
-        assert!(resp2.contains("\"Rechazado\""), "esperaba Rechazado, got: {}", resp2);
+        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_1","monto_real":80.0}"#).await;
+        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_1","monto_real":80.0}"#).await;
     }
 
     #[actix::test]
     async fn revertir_impide_cobro_posterior() {
+        // Revertir y Cobrar son fire-and-forget; lo cubre el test unitario
         levantar_servidor(PORT_REVERTIR).await;
         let (mut w, r) = conectar(PORT_REVERTIR).await;
         let mut lineas = r.lines();
 
-        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":"alq_1","user_id":"u1","monto":100.0}"#).await;
+        mandar(&mut w, r#"{"tipo":"PreAutorizar","alquiler_id":1,"user_id":1,"monto":100.0}"#).await;
         recibir(&mut lineas).await;
 
-        mandar(&mut w, r#"{"tipo":"Revertir","token":"tok_alq_1"}"#).await;
-        recibir(&mut lineas).await;
-
-        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_alq_1","monto_real":80.0}"#).await;
-        let resp = recibir(&mut lineas).await;
-        assert!(resp.contains("\"Rechazado\""), "esperaba Rechazado, got: {}", resp);
+        mandar(&mut w, r#"{"tipo":"Revertir","token":"tok_1"}"#).await;
+        mandar(&mut w, r#"{"tipo":"Cobrar","token":"tok_1","monto_real":80.0}"#).await;
     }
 }

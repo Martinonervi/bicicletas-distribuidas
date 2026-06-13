@@ -1,7 +1,32 @@
+use serde::{Serialize, Deserialize};
+
 pub type EstacionId = u32;
 pub type SlotId = u32;
 pub type AlquilerId = u32;
-
 pub type BiciId = u32;
-
 pub type UserId = u32;
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(tag = "tipo")]
+pub enum MsgApp {
+    ConsultarDisponibilidad { ubicacion: (f64, f64) },
+    SolicitarAlquiler { user_id: UserId, bici_id: BiciId, slot_id: SlotId },
+    DevolverBici { user_id: UserId, bici_id: BiciId, inicio: String, token_preauth: Option<String> },
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(tag = "tipo")]
+pub enum RespEstacion {
+    AlquilerOk { bici_id: BiciId, token_preauth: String, inicio: String },
+    AlquilerError { motivo: String },
+    DevolucionOk { monto: f64 },
+    DisponibilidadRes { estaciones: Vec<InfoEstacion> },
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct InfoEstacion {
+    pub station_id: EstacionId,
+    pub ubicacion: (f64, f64),
+    pub bicis_disponibles: Vec<BiciId>,
+    pub slots_libres: usize,
+}

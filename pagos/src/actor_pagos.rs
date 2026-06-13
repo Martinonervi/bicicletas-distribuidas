@@ -1,17 +1,19 @@
 use actix::{Actor, Context, Handler, Message, MessageResult};
 use std::collections::HashMap;
 use serde::Serialize;
+use tipos::*;
 
 #[derive(Serialize, Debug, Clone)]
 #[serde(tag = "tipo")]
 pub enum PagosResp {
-    Ok { token: String },
+    Ok { token: String, alquiler_id: AlquilerId },
     Rechazado { motivo: String },
 }
 
 struct Autorizacion {
-    user_id: String,
+    user_id: UserId,
     monto_preauth: f64,
+    alquiler_id: AlquilerId,
 }
 
 pub struct ActorPagos {
@@ -32,15 +34,15 @@ impl Actor for ActorPagos {
 #[derive(Message)]
 #[rtype(result = "PagosResp")]
 pub struct PreAutorizar {
-    pub alquiler_id: String,
-    pub user_id: String,
+    pub alquiler_id: AlquilerId,
+    pub user_id: UserId,
     pub monto: f64,
 }
 
 #[derive(Message)]
 #[rtype(result = "PagosResp")]
 pub struct Commit {
-    pub alquiler_id: String,
+    pub alquiler_id: AlquilerId,
 }
 
 #[derive(Message)]
@@ -69,8 +71,9 @@ impl Handler<PreAutorizar> for ActorPagos {
         self.autorizaciones.insert(token.clone(), Autorizacion {
             user_id: msg.user_id,
             monto_preauth: msg.monto,
+            alquiler_id: msg.alquiler_id,
         });
-        MessageResult(PagosResp::Ok { token })
+        MessageResult(PagosResp::Ok { token, alquiler_id: msg.alquiler_id })
     }
 }
 
@@ -80,7 +83,7 @@ impl Handler<Commit> for ActorPagos {
     fn handle(&mut self, msg: Commit, _ctx: &mut Context<Self>) -> Self::Result {
         let token = format!("tok_{}", msg.alquiler_id);
         if self.autorizaciones.contains_key(&token) {
-            MessageResult(PagosResp::Ok { token })
+            MessageResult(PagosResp::Ok { token, alquiler_id: msg.alquiler_id })
         } else {
             MessageResult(PagosResp::Rechazado { motivo: "preautorizacion no encontrada".to_string() })
         }
@@ -91,8 +94,8 @@ impl Handler<Cobrar> for ActorPagos {
     type Result = MessageResult<Cobrar>;
 
     fn handle(&mut self, msg: Cobrar, _ctx: &mut Context<Self>) -> Self::Result {
-        if self.autorizaciones.remove(&msg.token).is_some() {
-            MessageResult(PagosResp::Ok { token: msg.token })
+        if let Some(auth) = self.autorizaciones.remove(&msg.token) {
+            MessageResult(PagosResp::Ok { token: msg.token, alquiler_id: auth.alquiler_id })
         } else {
             MessageResult(PagosResp::Rechazado { motivo: "token no encontrado".to_string() })
         }
@@ -103,8 +106,10 @@ impl Handler<Revertir> for ActorPagos {
     type Result = MessageResult<Revertir>;
 
     fn handle(&mut self, msg: Revertir, _ctx: &mut Context<Self>) -> Self::Result {
-        self.autorizaciones.remove(&msg.token);
-        MessageResult(PagosResp::Ok { token: msg.token })
+        let alquiler_id = self.autorizaciones.remove(&msg.token)
+            .map(|a| a.alquiler_id)
+            .unwrap_or(0);
+        MessageResult(PagosResp::Ok { token: msg.token, alquiler_id })
     }
 }
 
@@ -113,10 +118,10 @@ mod tests {
     use super::*;
     use actix::Actor;
 
-    fn preautorizar(alquiler_id: &str) -> PreAutorizar {
+    fn preautorizar(alquiler_id: AlquilerId) -> PreAutorizar {
         PreAutorizar {
-            alquiler_id: alquiler_id.to_string(),
-            user_id: "user_1".to_string(),
+            alquiler_id,
+            user_id: 1,
             monto: 100.0,
         }
     }
@@ -124,41 +129,41 @@ mod tests {
     #[actix::test]
     async fn preautorizar_duplicada_es_rechazada() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar("alq_1")).await.unwrap();
-        let resp = actor.send(preautorizar("alq_2")).await.unwrap(); // mismo user_id, distinto alquiler
+        actor.send(preautorizar(1)).await.unwrap();
+        let resp = actor.send(preautorizar(2)).await.unwrap(); // mismo user_id, distinto alquiler
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
-    #[actix::test] //para hacer .await en el test
+    #[actix::test]
     async fn preautorizar_retorna_token() {
         let actor = ActorPagos::new().start();
-        let resp = actor.send(preautorizar("alq_1")).await.unwrap();
-        assert!(matches!(resp, PagosResp::Ok { token } if token == "tok_alq_1"));
+        let resp = actor.send(preautorizar(1)).await.unwrap();
+        assert!(matches!(resp, PagosResp::Ok { token, .. } if token == "tok_1"));
     }
 
     #[actix::test]
     async fn commit_con_preautorizacion_valida() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar("alq_2")).await.unwrap();
-        let resp = actor.send(Commit { alquiler_id: "alq_2".to_string() }).await.unwrap();
-        assert!(matches!(resp, PagosResp::Ok { .. })); //no le importa lo de adentro
+        actor.send(preautorizar(2)).await.unwrap();
+        let resp = actor.send(Commit { alquiler_id: 2 }).await.unwrap();
+        assert!(matches!(resp, PagosResp::Ok { .. }));
     }
 
     #[actix::test]
     async fn commit_sin_preautorizacion_es_rechazado() {
         let actor = ActorPagos::new().start();
-        let resp = actor.send(Commit { alquiler_id: "inexistente".to_string() }).await.unwrap();
+        let resp = actor.send(Commit { alquiler_id: 999 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
     #[actix::test]
     async fn cobrar_consume_el_token() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar("alq_3")).await.unwrap();
-        let resp = actor.send(Cobrar { token: "tok_alq_3".to_string(), monto_real: 80.0 }).await.unwrap();
+        actor.send(preautorizar(3)).await.unwrap();
+        let resp = actor.send(Cobrar { token: "tok_3".to_string(), monto_real: 80.0 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Ok { .. }));
 
-        let resp2 = actor.send(Cobrar { token: "tok_alq_3".to_string(), monto_real: 80.0 }).await.unwrap();
+        let resp2 = actor.send(Cobrar { token: "tok_3".to_string(), monto_real: 80.0 }).await.unwrap();
         assert!(matches!(resp2, PagosResp::Rechazado { .. }));
     }
 
@@ -172,10 +177,10 @@ mod tests {
     #[actix::test]
     async fn revertir_elimina_la_autorizacion() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar("alq_4")).await.unwrap();
-        actor.send(Revertir { token: "tok_alq_4".to_string() }).await.unwrap();
+        actor.send(preautorizar(4)).await.unwrap();
+        actor.send(Revertir { token: "tok_4".to_string() }).await.unwrap();
 
-        let resp = actor.send(Commit { alquiler_id: "alq_4".to_string() }).await.unwrap();
+        let resp = actor.send(Commit { alquiler_id: 4 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
@@ -183,13 +188,13 @@ mod tests {
     async fn flujo_completo_preauth_commit_cobrar() {
         let actor = ActorPagos::new().start();
 
-        let pre = actor.send(preautorizar("alq_5")).await.unwrap();
+        let pre = actor.send(preautorizar(5)).await.unwrap();
         let token = match pre {
-            PagosResp::Ok { token } => token,
+            PagosResp::Ok { token, .. } => token,
             PagosResp::Rechazado { motivo } => panic!("preautorizacion rechazada: {}", motivo),
         };
 
-        let commit = actor.send(Commit { alquiler_id: "alq_5".to_string() }).await.unwrap();
+        let commit = actor.send(Commit { alquiler_id: 5 }).await.unwrap();
         assert!(matches!(commit, PagosResp::Ok { .. }));
 
         let cobro = actor.send(Cobrar { token, monto_real: 75.0 }).await.unwrap();

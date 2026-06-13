@@ -1,80 +1,80 @@
-use actix::{Actor, Context, Handler, Message};
-use tokio::net::tcp::OwnedWriteHalf;
-use tokio::io::AsyncWriteExt;
-use serde::{Serialize, Deserialize};
-use tipos::{BiciId, AlquilerId};
+use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::mpsc::Sender;
+use tipos::{MsgApp, RespEstacion};
+use crate::actor_coordinador::{ActorCoordinador, SolicitarAlquiler, DevolverBici};
 
-// mensajes que el coordinador le manda al ConexionActor para responderle a la app
 
-#[derive(Message, Serialize)]
+#[derive(Message)]
 #[rtype(result = "()")]
-#[serde(tag = "tipo")]
-pub struct AlquilerOk {
-    pub bici_id: BiciId,
-    pub token: String,
-}
-
-#[derive(Message, Serialize)]
-#[rtype(result = "()")]
-#[serde(tag = "tipo")]
-pub struct AlquilerError {
-    pub motivo: String,
-}
-
-#[derive(Message, Serialize)]
-#[rtype(result = "()")]
-#[serde(tag = "tipo")]
-pub struct DevolucionOk {
-    pub monto: f64,
-}
-
-#[derive(Message, Serialize)]
-#[rtype(result = "()")]
-#[serde(tag = "tipo")]
-pub struct DisponibilidadRes {
-    pub estaciones: Vec<String>, // placeholder, después tiparlo bien
-}
+pub struct EnviarRespuesta(pub RespEstacion);
 
 
 pub struct ConexionActor {
-    writer: OwnedWriteHalf,
+    reader: Option<OwnedReadHalf>,
+    writer: Option<OwnedWriteHalf>,
+    coord_addr: Addr<ActorCoordinador>,
+    writer_tx: Option<Sender<String>>,
 }
 
 impl ConexionActor {
-    pub fn new(writer: OwnedWriteHalf) -> Self {
-        Self { writer }
+    pub fn new(reader: OwnedReadHalf, writer: OwnedWriteHalf, coord_addr: Addr<ActorCoordinador>) -> Self {
+        Self { reader: Some(reader), writer: Some(writer), coord_addr, writer_tx: None }
     }
 }
 
 impl Actor for ConexionActor {
     type Context = Context<Self>;
-}
 
+    fn started(&mut self, ctx: &mut Context<Self>) {
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(32);
+        self.writer_tx = Some(tx);
+        let mut writer = self.writer.take().unwrap();
+        tokio::spawn(async move {
+            while let Some(msg) = rx.recv().await {
+                writer.write_all(format!("{}\n", msg).as_bytes()).await.unwrap();
+            }
+        });
 
-impl Handler<AlquilerOk> for ConexionActor {
-    type Result = ();
-    fn handle(&mut self, msg: AlquilerOk, _ctx: &mut Context<Self>) {
-        // serializar y escribir al socket
+        let reader = self.reader.take().unwrap();
+        let coord = self.coord_addr.clone();
+        let self_addr = ctx.address();
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(reader).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let msg: MsgApp = match serde_json::from_str(&line) {
+                    Ok(m) => m,
+                    Err(e) => { eprintln!("Error deserializando: {e}"); continue; }
+                };
+                match msg {
+                    MsgApp::SolicitarAlquiler { user_id, bici_id, slot_id } => {
+                        coord.do_send(SolicitarAlquiler {
+                            user_id, bici_id, slot_id,
+                            resp_addr: self_addr.clone(),
+                        });
+                    }
+                    MsgApp::DevolverBici { bici_id, .. } => {
+                        coord.do_send(DevolverBici {
+                            bici_id,
+                            resp_addr: self_addr.clone(),
+                        });
+                    }
+                    MsgApp::ConsultarDisponibilidad { .. } => {
+                        // TODO: consultar al líder
+                    }
+                }
+            }
+        });
     }
 }
 
-impl Handler<AlquilerError> for ConexionActor {
+impl Handler<EnviarRespuesta> for ConexionActor {
     type Result = ();
-    fn handle(&mut self, msg: AlquilerError, _ctx: &mut Context<Self>) {
-        // serializar y escribir al socket
-    }
-}
-
-impl Handler<DevolucionOk> for ConexionActor {
-    type Result = ();
-    fn handle(&mut self, msg: DevolucionOk, _ctx: &mut Context<Self>) {
-        // serializar y escribir al socket
-    }
-}
-
-impl Handler<DisponibilidadRes> for ConexionActor {
-    type Result = ();
-    fn handle(&mut self, msg: DisponibilidadRes, _ctx: &mut Context<Self>) {
-        //serializar y escribir al socket
+    fn handle(&mut self, msg: EnviarRespuesta, _ctx: &mut Context<Self>) {
+        if let Some(tx) = &self.writer_tx {
+            let json = serde_json::to_string(&msg.0).unwrap();
+            let _ = tx.try_send(json);
+        }
     }
 }

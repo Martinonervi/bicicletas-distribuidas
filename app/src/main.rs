@@ -11,7 +11,9 @@ struct InfoEstacionCfg {
 }
 
 fn cargar_estaciones() -> Vec<InfoEstacionCfg> {
-    let json = std::fs::read_to_string("estaciones.json").unwrap();
+    let json = std::fs::read_to_string("app/estaciones.json")
+        .or_else(|_| std::fs::read_to_string("estaciones.json"))
+        .unwrap_or_else(|_| panic!("No se pudo encontrar estaciones.json ni app/estaciones.json"));
     serde_json::from_str(&json).unwrap()
 }
 
@@ -30,6 +32,11 @@ fn distancia(a: (f64, f64), b: (f64, f64)) -> f64 {
     (dx * dx + dy * dy).sqrt()
 }
 
+use tokio::sync::mpsc;
+use std::sync::{Arc, Mutex};
+
+type AlquilerState = Option<(u32, Option<String>, String)>;
+
 async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Option<Client> {
     while *idx < estaciones.len() {
         let e = &estaciones[*idx];
@@ -42,27 +49,7 @@ async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Option<C
     None
 }
 
-async fn enviar_con_retry(
-    client: &mut Client,
-    msg: &MsgApp,
-    estaciones: &[InfoEstacionCfg],
-    idx: &mut usize,
-) -> Option<RespEstacion> {
-    loop {
-        match client.enviar(msg).await {
-            Ok(resp) => return Some(resp),
-            Err(_) => {
-                println!("Estación caída. Reconectando...");
-                *idx += 1;
-                *client = reconectar(estaciones, idx).await?;
-            }
-        }
-    }
-}
-
 fn leer_linea() -> String {
-    use std::io::Write;
-    std::io::stdout().flush().unwrap();
     let mut input = String::new();
     std::io::stdin().read_line(&mut input).unwrap();
     input.trim().to_string()
@@ -79,76 +66,127 @@ async fn main() {
     let n = estaciones.len();
     let estaciones_ordenadas = cargar_n_mas_cercanas(estaciones, (lat, lon), n);
 
-    let mut current_idx = 0;
-    let mut client = reconectar(&estaciones_ordenadas, &mut current_idx).await
-        .expect("No hay estaciones disponibles.");
+    let alquiler_activo: Arc<Mutex<AlquilerState>> = Arc::new(Mutex::new(None));
+    let (tx_cmd, mut rx_cmd) = mpsc::channel::<MsgApp>(32);
 
-    // (bici_id, token_preauth, inicio)
-    let mut alquiler_activo: Option<(u32, Option<String>, String)> = None;
+    let alquiler_clone = alquiler_activo.clone();
+    
+    tokio::spawn(async move {
+        let mut current_idx = 0;
+        loop {
+            let Some(mut client) = reconectar(&estaciones_ordenadas, &mut current_idx).await else {
+                println!("\nNo hay estaciones disponibles. Saliendo...");
+                std::process::exit(1);
+            };
 
-    loop {
-        println!("\n1. Consultar disponibilidad");
-        println!("2. Solicitar alquiler");
-        println!("3. Devolver bici");
-        print!("> Elija una opción: ");
-
-        match leer_linea().as_str() {
-            "1" => {
-                print!("Ingrese latitud: ");
-                let lat: f64 = leer_linea().parse().unwrap();
-                print!("Ingrese longitud: ");
-                let lon: f64 = leer_linea().parse().unwrap();
-                let msg = MsgApp::ConsultarDisponibilidad { ubicacion: (lat, lon) };
-                match enviar_con_retry(&mut client, &msg, &estaciones_ordenadas, &mut current_idx).await {
-                    Some(RespEstacion::DisponibilidadRes { estaciones }) => {
-                        for e in estaciones {
-                            println!("  [{}] bicis: {:?} | slots libres: {}", e.station_id, e.bicis_disponibles, e.slots_libres);
+            loop {
+                tokio::select! {
+                    resp_res = client.recibir() => {
+                        match resp_res {
+                            Ok(resp) => {
+                                match resp {
+                                    RespEstacion::DisponibilidadRes { estaciones } => {
+                                        println!("\n--- DISPONIBILIDAD ---");
+                                        for e in estaciones {
+                                            println!("  [{}] bicis: {:?} | slots libres: {}", e.station_id, e.bicis_disponibles, e.slots_libres);
+                                        }
+                                        println!("----------------------");
+                                        print!("> Elija una opción: ");
+                                        use std::io::Write;
+                                        std::io::stdout().flush().unwrap();
+                                    }
+                                    RespEstacion::AlquilerOk { bici_id, token_preauth, inicio } => {
+                                        println!("\n✅ Alquiler confirmado. Bici: {} | Inicio: {}", bici_id, inicio);
+                                        *alquiler_clone.lock().unwrap() = Some((bici_id, Some(token_preauth), inicio));
+                                        print!("> Elija una opción: ");
+                                        use std::io::Write;
+                                        std::io::stdout().flush().unwrap();
+                                    }
+                                    RespEstacion::AlquilerError { motivo } => {
+                                        println!("\n❌ Error: {}", motivo);
+                                        print!("> Elija una opción: ");
+                                        use std::io::Write;
+                                        std::io::stdout().flush().unwrap();
+                                    }
+                                    RespEstacion::DevolucionOk { monto } => {
+                                        println!("\n✅ Devolución ok. Monto cobrado: ${:.2}", monto);
+                                        *alquiler_clone.lock().unwrap() = None;
+                                        print!("> Elija una opción: ");
+                                        use std::io::Write;
+                                        std::io::stdout().flush().unwrap();
+                                    }
+                                }
+                            }
+                            Err(_) => {
+                                println!("\n⚠ Conexión perdida. Reconectando...");
+                                current_idx += 1;
+                                break;
+                            }
                         }
                     }
-                    None => println!("No hay estaciones disponibles."),
-                    _ => {}
-                }
-            }
-            "2" => {
-                if alquiler_activo.is_some() {
-                    println!("Ya tenés un alquiler activo.");
-                    continue;
-                }
-                print!("> Ingrese bici_id: ");
-                let bici_id: u32 = leer_linea().parse().unwrap();
-                print!("> Ingrese slot_id: ");
-                let slot_id: u32 = leer_linea().parse().unwrap();
-                let msg = MsgApp::SolicitarAlquiler { user_id, bici_id, slot_id };
-                match enviar_con_retry(&mut client, &msg, &estaciones_ordenadas, &mut current_idx).await {
-                    Some(RespEstacion::AlquilerOk { bici_id, token_preauth, inicio }) => {
-                        println!("Alquiler confirmado. Bici: {} | Inicio: {}", bici_id, inicio);
-                        alquiler_activo = Some((bici_id, Some(token_preauth), inicio));
-                    }
-                    Some(RespEstacion::AlquilerError { motivo }) => println!("Error: {}", motivo),
-                    None => println!("No hay estaciones disponibles."),
-                    _ => {}
-                }
-            }
-            "3" => {
-                match alquiler_activo.take() {
-                    None => println!("No tenés un alquiler activo."),
-                    Some((bici_id, token_preauth, inicio)) => {
-                        let msg = MsgApp::DevolverBici { user_id, bici_id, inicio: inicio.clone(), token_preauth: token_preauth.clone() };
-                        match enviar_con_retry(&mut client, &msg, &estaciones_ordenadas, &mut current_idx).await {
-                            Some(RespEstacion::DevolucionOk { monto }) => {
-                                println!("Devolución ok. Monto cobrado: ${:.2}", monto);
+                    cmd_opt = rx_cmd.recv() => {
+                        if let Some(cmd) = cmd_opt {
+                            if let Err(_) = client.enviar(&cmd).await {
+                                 println!("\n⚠ Error enviando comando. Reconectando...");
+                                 current_idx += 1;
+                                 break;
                             }
-                            Some(RespEstacion::AlquilerError { motivo }) => {
-                                println!("Error en devolución: {}", motivo);
-                                alquiler_activo = Some((bici_id, token_preauth, inicio));
-                            }
-                            None => println!("No hay estaciones disponibles."),
-                            _ => {}
+                        } else {
+                            return; 
                         }
                     }
                 }
             }
-            _ => println!("Opción inválida."),
         }
-    }
+    });
+
+    let stdin_task = tokio::task::spawn_blocking(move || {
+        loop {
+            println!("\n1. Consultar disponibilidad");
+            println!("2. Solicitar alquiler");
+            println!("3. Devolver bici");
+            print!("> Elija una opción: ");
+            use std::io::Write;
+            std::io::stdout().flush().unwrap();
+
+            match leer_linea().as_str() {
+                "1" => {
+                    print!("Ingrese latitud: ");
+                    std::io::stdout().flush().unwrap();
+                    let lat: f64 = leer_linea().parse().unwrap();
+                    print!("Ingrese longitud: ");
+                    std::io::stdout().flush().unwrap();
+                    let lon: f64 = leer_linea().parse().unwrap();
+                    let msg = MsgApp::ConsultarDisponibilidad { ubicacion: (lat, lon) };
+                    if tx_cmd.blocking_send(msg).is_err() { break; }
+                }
+                "2" => {
+                    if alquiler_activo.lock().unwrap().is_some() {
+                        println!("Ya tenés un alquiler activo.");
+                        continue;
+                    }
+                    print!("> Ingrese bici_id: ");
+                    std::io::stdout().flush().unwrap();
+                    let bici_id: u32 = leer_linea().parse().unwrap();
+                    print!("> Ingrese slot_id: ");
+                    std::io::stdout().flush().unwrap();
+                    let slot_id: u32 = leer_linea().parse().unwrap();
+                    let msg = MsgApp::SolicitarAlquiler { user_id, bici_id, slot_id };
+                    if tx_cmd.blocking_send(msg).is_err() { break; }
+                }
+                "3" => {
+                    let locked = alquiler_activo.lock().unwrap();
+                    if let Some((bici_id, token_preauth, inicio)) = locked.as_ref() {
+                        let msg = MsgApp::DevolverBici { user_id, bici_id: *bici_id, inicio: inicio.clone(), token_preauth: token_preauth.clone() };
+                        if tx_cmd.blocking_send(msg).is_err() { break; }
+                    } else {
+                        println!("No tenés un alquiler activo.");
+                    }
+                }
+                _ => println!("Opción inválida."),
+            }
+        }
+    });
+
+    let _ = stdin_task.await;
 }

@@ -20,7 +20,7 @@ pub enum MsgPagos {
 #[serde(tag = "tipo")]
 enum RespPagos {
     Ok { token: String, alquiler_id: u32 },
-    Rechazado { alquiler_id: u32 },
+    Rechazado { alquiler_id: u32, motivo: String },
 }
 
 #[derive(Clone)]
@@ -64,7 +64,7 @@ impl ActorRed {
                         RespPagos::Ok { token, alquiler_id } => {
                             coord.do_send(PagosOk { alquiler_id, token });
                         }
-                        RespPagos::Rechazado { alquiler_id } => {
+                        RespPagos::Rechazado { alquiler_id, .. } => {
                             coord.do_send(PagosRechazado { alquiler_id });
                         }
                     }
@@ -95,8 +95,6 @@ impl ActorRed {
                             }
                         });
                     }
-
-
                 }
             }
         });

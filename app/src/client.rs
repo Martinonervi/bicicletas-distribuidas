@@ -19,11 +19,12 @@ impl Client {
         })
     }
 
-    pub async fn enviar(&mut self, msg: &MsgApp) -> RespEstacion {
+    pub async fn enviar(&mut self, msg: &MsgApp) -> Result<RespEstacion, std::io::Error> {
         let json = serde_json::to_string(msg).unwrap();
-        self.writer.write_all(format!("{}\n", json).as_bytes()).await.unwrap();
-        self.writer.flush().await.unwrap();
-        let line = self.reader.next_line().await.unwrap().unwrap();
-        serde_json::from_str(&line).unwrap()
+        self.writer.write_all(format!("{}\n", json).as_bytes()).await?;
+        self.writer.flush().await?;
+        let line = self.reader.next_line().await?
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "conexión cerrada"))?;
+        Ok(serde_json::from_str(&line).unwrap())
     }
 }

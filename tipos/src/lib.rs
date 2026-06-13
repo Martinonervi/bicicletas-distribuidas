@@ -6,6 +6,10 @@ pub type AlquilerId = u32;
 pub type BiciId = u32;
 pub type UserId = u32;
 
+pub const ALQUILERES_POR_ESTACION: AlquilerId = 100;
+
+// app serializa y manda
+// estacion (actorConexion) deserializa y manda a coordinador
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "tipo")]
 pub enum MsgApp {
@@ -14,6 +18,7 @@ pub enum MsgApp {
     DevolverBici { user_id: UserId, bici_id: BiciId, inicio: String, token_preauth: Option<String> },
 }
 
+//estacion (actorConexion) manda, app recibe
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "tipo")]
 pub enum RespEstacion {
@@ -23,6 +28,9 @@ pub enum RespEstacion {
     DisponibilidadRes { estaciones: Vec<InfoEstacion> },
 }
 
+// msjs entre estaciones
+// coordinador lo manda por actorRed.
+// tarea async en el main lo recibe y se lo pasa al coordinador
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(tag = "tipo")]
 pub enum BullyMsg {
@@ -31,12 +39,19 @@ pub enum BullyMsg {
     Coordinator { lider_id: EstacionId },
     Heartbeat { estacion_id: EstacionId },
     ActualizarEstado { info: InfoEstacion },
+    ConsultarDisponibilidad { estacion_id: EstacionId },
+    RespDisponibilidad { estaciones: Vec<InfoEstacion> },
+    DevolverBiciRemota { bici_id: BiciId },
+    AlquilerCerrado { bici_id: BiciId },
 }
 
+
+//lo usan BullyMsg y DisponibilidadRes
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct InfoEstacion {
     pub station_id: EstacionId,
     pub ubicacion: (f64, f64),
     pub bicis_disponibles: Vec<BiciId>,
     pub slots_libres: usize,
+    pub alquileres_activos: Vec<(BiciId, String)>,
 }

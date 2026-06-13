@@ -7,13 +7,19 @@ use tipos::*;
 #[serde(tag = "tipo")]
 pub enum PagosResp {
     Ok { token: String, alquiler_id: AlquilerId },
-    Rechazado { motivo: String },
+    Rechazado { motivo: String, alquiler_id: AlquilerId },
+}
+
+enum EstadoAutorizacion {
+    Pendiente,
+    Confirmada,
 }
 
 struct Autorizacion {
     user_id: UserId,
     monto_preauth: f64,
     alquiler_id: AlquilerId,
+    estado: EstadoAutorizacion,
 }
 
 pub struct ActorPagos {
@@ -65,13 +71,14 @@ impl Handler<PreAutorizar> for ActorPagos {
     fn handle(&mut self, msg: PreAutorizar, _ctx: &mut Context<Self>) -> Self::Result {
         let usuario_tiene_alquiler_activo = self.autorizaciones.values().any(|a| a.user_id == msg.user_id);
         if usuario_tiene_alquiler_activo {
-            return MessageResult(PagosResp::Rechazado { motivo: "usuario ya tiene un alquiler activo".to_string() });
+            return MessageResult(PagosResp::Rechazado { motivo: "usuario ya tiene un alquiler activo".to_string(), alquiler_id: msg.alquiler_id });
         }
         let token = format!("tok_{}", msg.alquiler_id);
         self.autorizaciones.insert(token.clone(), Autorizacion {
             user_id: msg.user_id,
             monto_preauth: msg.monto,
             alquiler_id: msg.alquiler_id,
+            estado: EstadoAutorizacion::Pendiente,
         });
         MessageResult(PagosResp::Ok { token, alquiler_id: msg.alquiler_id })
     }
@@ -82,10 +89,11 @@ impl Handler<Commit> for ActorPagos {
 
     fn handle(&mut self, msg: Commit, _ctx: &mut Context<Self>) -> Self::Result {
         let token = format!("tok_{}", msg.alquiler_id);
-        if self.autorizaciones.contains_key(&token) {
+        if let Some(auth) = self.autorizaciones.get_mut(&token) {
+            auth.estado = EstadoAutorizacion::Confirmada;
             MessageResult(PagosResp::Ok { token, alquiler_id: msg.alquiler_id })
         } else {
-            MessageResult(PagosResp::Rechazado { motivo: "preautorizacion no encontrada".to_string() })
+            MessageResult(PagosResp::Rechazado { motivo: "preautorizacion no encontrada".to_string(), alquiler_id: msg.alquiler_id })
         }
     }
 }
@@ -94,10 +102,13 @@ impl Handler<Cobrar> for ActorPagos {
     type Result = MessageResult<Cobrar>;
 
     fn handle(&mut self, msg: Cobrar, _ctx: &mut Context<Self>) -> Self::Result {
-        if let Some(auth) = self.autorizaciones.remove(&msg.token) {
-            MessageResult(PagosResp::Ok { token: msg.token, alquiler_id: auth.alquiler_id })
-        } else {
-            MessageResult(PagosResp::Rechazado { motivo: "token no encontrado".to_string() })
+        match self.autorizaciones.get(&msg.token) {
+            Some(Autorizacion { estado: EstadoAutorizacion::Confirmada, .. }) => {
+                let auth = self.autorizaciones.remove(&msg.token).unwrap();
+                MessageResult(PagosResp::Ok { token: msg.token, alquiler_id: auth.alquiler_id })
+            }
+            Some(_) => MessageResult(PagosResp::Rechazado { motivo: "alquiler no confirmado".to_string(), alquiler_id: 0 }),
+            None => MessageResult(PagosResp::Rechazado { motivo: "token no encontrado".to_string(), alquiler_id: 0 }),
         }
     }
 }
@@ -191,7 +202,7 @@ mod tests {
         let pre = actor.send(preautorizar(5)).await.unwrap();
         let token = match pre {
             PagosResp::Ok { token, .. } => token,
-            PagosResp::Rechazado { motivo } => panic!("preautorizacion rechazada: {}", motivo),
+            PagosResp::Rechazado { motivo, .. } => panic!("preautorizacion rechazada: {}", motivo),
         };
 
         let commit = actor.send(Commit { alquiler_id: 5 }).await.unwrap();

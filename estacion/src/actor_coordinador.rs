@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
 use tokio::sync::mpsc::Sender;
 use crate::actor_slot::*;
 use crate::actor_red::{MsgPagos, MsgRed};
-use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion};
+use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion, ALQUILERES_POR_ESTACION};
 use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::actor_conexion::{ConexionActor, EnviarRespuesta};
 use crate::actor_coordinador::RolEstacion::Lider;
@@ -40,6 +40,8 @@ pub struct ActorCoordinador {
     red_tx: Sender<MsgRed>,
     estaciones_conocidas: Vec<InfoEstacionConfig>,
     cache_estaciones: HashMap<EstacionId, InfoEstacion>,
+    consultas_pendientes: VecDeque<Addr<ConexionActor>>,
+    devoluciones_pendientes: VecDeque<BiciId>,
     rol_estacion: RolEstacion,
     proximo_alquiler_id: u32,
     en_eleccion: bool,
@@ -59,8 +61,10 @@ impl ActorCoordinador {
             red_tx,
             estaciones_conocidas: cfg.estaciones,
             cache_estaciones: HashMap::new(),
+            consultas_pendientes: VecDeque::new(),
+            devoluciones_pendientes: VecDeque::new(),
             rol_estacion: RolEstacion::Normal { lider_id: None },
-            proximo_alquiler_id: 0,
+            proximo_alquiler_id: cfg.estacion_id * ALQUILERES_POR_ESTACION,
             en_eleccion: false,
             last_heartbeat: Instant::now(),
         }
@@ -102,6 +106,9 @@ impl ActorCoordinador {
         println!("ESTACION {}: soy el nuevo líder", self.estacion_id);
         self.en_eleccion = false;
         self.rol_estacion = RolEstacion::Lider;
+        // cargar el propio estado en el cache
+        let info = self.info_propia();
+        self.cache_estaciones.insert(self.estacion_id, info);
         let ids: Vec<EstacionId> = self.estaciones_conocidas.iter()
             .map(|e| e.estacion_id)
             .collect();
@@ -129,25 +136,77 @@ impl ActorCoordinador {
             inicio: "now".to_string(),
         }));
         println!("usuario a reservado bici: {}", estado.bici_id);
-        self.actualizar_estado_lider();
+        self.actualizar_estado();
 
     }
-    fn actualizar_estado_lider(&self) {
-        let RolEstacion::Normal { lider_id: Some(lider_id) } = self.rol_estacion else { return };
-
+    fn info_propia(&self) -> InfoEstacion {
         let bicis_disponibles: Vec<BiciId> = self.slots_config.iter()
             .map(|(_, bici_id)| *bici_id)
             .filter(|bici_id| !self.alquileres_activos.contains_key(bici_id))
             .collect();
+        let alquileres: Vec<(BiciId, String)> = self.alquileres_activos.iter()
+            .map(|(bici_id, info)| (*bici_id, info.token.clone()))
+            .collect();
+        InfoEstacion {
+            station_id: self.estacion_id,
+            ubicacion: self.ubicacion,
+            bicis_disponibles,
+            slots_libres: self.slots.len() - self.alquileres_activos.len(),
+            alquileres_activos: alquileres,
+        }
+    }
 
-        self.enviar_bully(lider_id, BullyMsg::ActualizarEstado {
-            info: InfoEstacion {
-                station_id: self.estacion_id,
-                ubicacion: self.ubicacion,
-                bicis_disponibles,
-                slots_libres: self.slots.len() - self.alquileres_activos.len(),
+    fn procesar_devolucion_remota(&mut self, bici_id: BiciId) {
+        match self.rol_estacion {
+            RolEstacion::Lider => {
+                self.lider_cobrar_remota(bici_id);
             }
-        });
+            RolEstacion::Normal { lider_id: Some(lider_id) } => {
+                self.enviar_bully(lider_id, BullyMsg::DevolverBiciRemota { bici_id });
+            }
+            RolEstacion::Normal { lider_id: None } => {
+                self.devoluciones_pendientes.push_back(bici_id);
+            }
+        }
+    }
+
+    fn lider_cobrar_remota(&mut self, bici_id: BiciId) {
+        let dueno = self.cache_estaciones.values()
+            .find_map(|info| {
+                info.alquileres_activos.iter()
+                    .find(|(b, _)| *b == bici_id)
+                    .map(|(_, token)| (info.station_id, token.clone()))
+            });
+        let Some((estacion_id, token)) = dueno else {
+            println!("DevolverBiciRemota: no se encontró dueño para bici {}", bici_id);
+            return;
+        };
+        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
+            token,
+            monto_real: 50.0,
+        }));
+        println!("Líder: cobrando alquiler remoto bici {} (dueña {})", bici_id, estacion_id);
+        if let Some(info) = self.cache_estaciones.get_mut(&estacion_id) {
+            info.alquileres_activos.retain(|(b, _)| *b != bici_id);
+        }
+        if estacion_id == self.estacion_id {
+            self.alquileres_activos.remove(&bici_id);
+        } else {
+            self.enviar_bully(estacion_id, BullyMsg::AlquilerCerrado { bici_id });
+        }
+    }
+
+    fn actualizar_estado(&mut self) {
+        let info = self.info_propia();
+        match self.rol_estacion {
+            RolEstacion::Lider => {
+                self.cache_estaciones.insert(self.estacion_id, info);
+            }
+            RolEstacion::Normal { lider_id: Some(lider_id) } => {
+                self.enviar_bully(lider_id, BullyMsg::ActualizarEstado { info });
+            }
+            _ => {}
+        }
     }
 }
 
@@ -160,6 +219,11 @@ impl Actor for ActorCoordinador {
             self.slots.insert(*slot_id, addr.clone());
         }
         self.iniciar_eleccion(ctx);
+
+        // mandar estado al lider una vez que se resuelva la eleccion
+        ctx.run_later(Duration::from_secs(4), |act, _ctx| {
+            act.actualizar_estado();
+        });
 
         ctx.run_interval(Duration::from_secs(2), |act, ctx| {
             match act.rol_estacion {
@@ -366,7 +430,7 @@ impl Handler<DevolverBici> for ActorCoordinador {
             monto_real: monto,
         }));
         msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
-        self.actualizar_estado_lider();
+        self.actualizar_estado();
     }
 }
 
@@ -381,22 +445,21 @@ pub struct BiciDetectada {
 impl Handler<BiciDetectada> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, msg: BiciDetectada, ctx: &mut Context<Self>) {
-        let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) else {
-            // TODO: consultar al líder (devolución cross-station, día 3)
-            println!("BiciDetectada: bici {} no tiene alquiler activo", msg.bici_id);
-            return;
-        };
-        //por cuestiones fisicas voy a asumir que el slot esta libre
-
         let Some(slot_addr) = self.slots.get(&msg.slot_id) else { return };
         slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
-        //tengo que cobrarle al usuario
-        let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
-            token: alquiler.token,
-            monto_real: 50.0,
-        }));
-        println!("BiciDetectada: cobrando alquiler bici {}", msg.bici_id);
-        self.actualizar_estado_lider();
+
+        if let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) {
+            let _ = self.red_tx.try_send(MsgRed::Pagos(MsgPagos::Cobrar {
+                token: alquiler.token,
+                monto_real: 50.0,
+            }));
+            println!("BiciDetectada: cobrando alquiler bici {}", msg.bici_id);
+            self.actualizar_estado();
+        } else {
+            println!("BiciDetectada: bici {} es cross-station", msg.bici_id);
+            self.actualizar_estado();
+            self.procesar_devolucion_remota(msg.bici_id);
+        }
     }
 }
 
@@ -422,12 +485,37 @@ impl Handler<IncomingBully> for ActorCoordinador {
                 self.en_eleccion = false;
                 self.rol_estacion = RolEstacion::Normal { lider_id: Some(lider_id) };
                 self.last_heartbeat = Instant::now();
+                self.actualizar_estado();
+                while let Some(bici_id) = self.devoluciones_pendientes.pop_front() {
+                    self.enviar_bully(lider_id, BullyMsg::DevolverBiciRemota { bici_id });
+                }
             }
             BullyMsg::Heartbeat { .. } => {
                 self.last_heartbeat = Instant::now();
             }
             BullyMsg::ActualizarEstado { info } => {
                 self.cache_estaciones.insert(info.station_id, info);
+            }
+            BullyMsg::ConsultarDisponibilidad { estacion_id } => {
+                // solo el lider responde
+                let RolEstacion::Lider = self.rol_estacion else { return };
+                let estaciones: Vec<InfoEstacion> = self.cache_estaciones.values().cloned().collect();
+                self.enviar_bully(estacion_id, BullyMsg::RespDisponibilidad { estaciones });
+            }
+            BullyMsg::RespDisponibilidad { estaciones } => {
+                if let Some(resp_addr) = self.consultas_pendientes.pop_front() {
+                    resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
+                }
+            }
+            BullyMsg::DevolverBiciRemota { bici_id } => {
+                let RolEstacion::Lider = self.rol_estacion else { return };
+                self.lider_cobrar_remota(bici_id);
+            }
+            BullyMsg::AlquilerCerrado { bici_id } => {
+                if self.alquileres_activos.remove(&bici_id).is_some() {
+                    println!("AlquilerCerrado: bici {} cerrada por líder", bici_id);
+                    self.actualizar_estado();
+                }
             }
         }
     }
@@ -441,8 +529,23 @@ pub struct ConsultarDisponibilidad {
 impl Handler<ConsultarDisponibilidad> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, msg: ConsultarDisponibilidad, _ctx: &mut Context<Self>) {
-        let RolEstacion::Lider = self.rol_estacion else { return };
-        let estaciones: Vec<InfoEstacion> = self.cache_estaciones.values().cloned().collect();
-        msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
+        match self.rol_estacion {
+            RolEstacion::Lider => {
+                // soy el lider, respondo directo con mi cache
+                let estaciones: Vec<InfoEstacion> = self.cache_estaciones.values().cloned().collect();
+                msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
+            }
+            RolEstacion::Normal { lider_id: Some(lider_id) } => {
+                // guardo el resp_addr y le pregunto al lider
+                self.consultas_pendientes.push_back(msg.resp_addr);
+                self.enviar_bully(lider_id, BullyMsg::ConsultarDisponibilidad { estacion_id: self.estacion_id });
+            }
+            RolEstacion::Normal { lider_id: None } => {
+                // no hay lider todavia
+                msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
+                    motivo: "no hay lider disponible".to_string(),
+                }));
+            }
+        }
     }
 }

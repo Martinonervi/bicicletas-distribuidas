@@ -63,7 +63,8 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
                 actor.send(Commit { alquiler_id }).await.unwrap();
             }
             MensajeTCP::Cobrar { token, monto_real } => {
-                actor.send(Cobrar { token, monto_real }).await.unwrap();
+                actor.send(Cobrar { token: token.clone(), monto_real }).await.unwrap();
+                println!("Cobro {}: ${:.2}", token, monto_real);
             }
             MensajeTCP::Revertir { token } => {
                 actor.send(Revertir { token }).await.unwrap();

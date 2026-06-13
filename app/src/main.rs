@@ -30,6 +30,36 @@ fn distancia(a: (f64, f64), b: (f64, f64)) -> f64 {
     (dx * dx + dy * dy).sqrt()
 }
 
+async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Option<Client> {
+    while *idx < estaciones.len() {
+        let e = &estaciones[*idx];
+        println!("Conectando a estación {}...", e.estacion_id);
+        match Client::conectar(e.addr).await {
+            Ok(c) => { println!("Conectado."); return Some(c); }
+            Err(_) => { println!("Estación no disponible. Probando con otra..."); *idx += 1; }
+        }
+    }
+    None
+}
+
+async fn enviar_con_retry(
+    client: &mut Client,
+    msg: &MsgApp,
+    estaciones: &[InfoEstacionCfg],
+    idx: &mut usize,
+) -> Option<RespEstacion> {
+    loop {
+        match client.enviar(msg).await {
+            Ok(resp) => return Some(resp),
+            Err(_) => {
+                println!("Estación caída. Reconectando...");
+                *idx += 1;
+                *client = reconectar(estaciones, idx).await?;
+            }
+        }
+    }
+}
+
 fn leer_linea() -> String {
     use std::io::Write;
     std::io::stdout().flush().unwrap();
@@ -49,16 +79,9 @@ async fn main() {
     let n = estaciones.len();
     let estaciones_ordenadas = cargar_n_mas_cercanas(estaciones, (lat, lon), n);
 
-    let mut client = None;
-    for estacion in estaciones_ordenadas {
-        println!("Conectando a estación {}...", estacion.estacion_id);
-        match Client::conectar(estacion.addr).await {
-            Ok(c) => { println!("Conectado."); client = Some(c); break; }
-            Err(_) => println!("Estación no disponible. Probando con otra..."),
-        }
-    }
-
-    let mut client = client.expect("No hay estaciones disponibles.");
+    let mut current_idx = 0;
+    let mut client = reconectar(&estaciones_ordenadas, &mut current_idx).await
+        .expect("No hay estaciones disponibles.");
 
     // (bici_id, token_preauth, inicio)
     let mut alquiler_activo: Option<(u32, Option<String>, String)> = None;
@@ -75,11 +98,15 @@ async fn main() {
                 let lat: f64 = leer_linea().parse().unwrap();
                 print!("Ingrese longitud: ");
                 let lon: f64 = leer_linea().parse().unwrap();
-                let resp = client.enviar(&MsgApp::ConsultarDisponibilidad { ubicacion: (lat, lon) }).await;
-                if let RespEstacion::DisponibilidadRes { estaciones } = resp {
-                    for e in estaciones {
-                        println!("  [{}] bicis: {:?} | slots libres: {}", e.station_id, e.bicis_disponibles, e.slots_libres);
+                let msg = MsgApp::ConsultarDisponibilidad { ubicacion: (lat, lon) };
+                match enviar_con_retry(&mut client, &msg, &estaciones_ordenadas, &mut current_idx).await {
+                    Some(RespEstacion::DisponibilidadRes { estaciones }) => {
+                        for e in estaciones {
+                            println!("  [{}] bicis: {:?} | slots libres: {}", e.station_id, e.bicis_disponibles, e.slots_libres);
+                        }
                     }
+                    None => println!("No hay estaciones disponibles."),
+                    _ => {}
                 }
             }
             "2" => {
@@ -91,13 +118,14 @@ async fn main() {
                 let bici_id: u32 = leer_linea().parse().unwrap();
                 print!("> Ingrese slot_id: ");
                 let slot_id: u32 = leer_linea().parse().unwrap();
-                let resp = client.enviar(&MsgApp::SolicitarAlquiler { user_id, bici_id, slot_id }).await;
-                match resp {
-                    RespEstacion::AlquilerOk { bici_id, token_preauth, inicio } => {
+                let msg = MsgApp::SolicitarAlquiler { user_id, bici_id, slot_id };
+                match enviar_con_retry(&mut client, &msg, &estaciones_ordenadas, &mut current_idx).await {
+                    Some(RespEstacion::AlquilerOk { bici_id, token_preauth, inicio }) => {
                         println!("Alquiler confirmado. Bici: {} | Inicio: {}", bici_id, inicio);
                         alquiler_activo = Some((bici_id, Some(token_preauth), inicio));
                     }
-                    RespEstacion::AlquilerError { motivo } => println!("Error: {}", motivo),
+                    Some(RespEstacion::AlquilerError { motivo }) => println!("Error: {}", motivo),
+                    None => println!("No hay estaciones disponibles."),
                     _ => {}
                 }
             }
@@ -105,14 +133,17 @@ async fn main() {
                 match alquiler_activo.take() {
                     None => println!("No tenés un alquiler activo."),
                     Some((bici_id, token_preauth, inicio)) => {
-                        let resp = client.enviar(&MsgApp::DevolverBici {
-                            user_id,
-                            bici_id,
-                            inicio,
-                            token_preauth,
-                        }).await;
-                        if let RespEstacion::DevolucionOk { monto } = resp {
-                            println!("Devolución ok. Monto cobrado: ${:.2}", monto);
+                        let msg = MsgApp::DevolverBici { user_id, bici_id, inicio: inicio.clone(), token_preauth: token_preauth.clone() };
+                        match enviar_con_retry(&mut client, &msg, &estaciones_ordenadas, &mut current_idx).await {
+                            Some(RespEstacion::DevolucionOk { monto }) => {
+                                println!("Devolución ok. Monto cobrado: ${:.2}", monto);
+                            }
+                            Some(RespEstacion::AlquilerError { motivo }) => {
+                                println!("Error en devolución: {}", motivo);
+                                alquiler_activo = Some((bici_id, token_preauth, inicio));
+                            }
+                            None => println!("No hay estaciones disponibles."),
+                            _ => {}
                         }
                     }
                 }

@@ -171,6 +171,7 @@ mod tests {
     async fn cobrar_consume_el_token() {
         let actor = ActorPagos::new().start();
         actor.send(preautorizar(3)).await.unwrap();
+        actor.send(Commit { alquiler_id: 3 }).await.unwrap();
         let resp = actor.send(Cobrar { token: "tok_3".to_string(), monto_real: 80.0 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Ok { .. }));
 

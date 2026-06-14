@@ -8,10 +8,7 @@ use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::actor_conexion::{ConexionActor, EnviarRespuesta};
 use crate::actor_coordinador::RolEstacion::Lider;
 
-struct AlquilerInfo {
-    token: String,
-    user_id: UserId,
-}
+use crate::estado_local::{EstadoLocal, AlquilerPersistido};
 
 enum RolEstacion {
     Lider,
@@ -34,7 +31,7 @@ pub struct ActorCoordinador {
     ubicacion: (f64, f64),
     slots: HashMap<SlotId, Addr<ActorSlot>>, //slot_id address_slot
     //saque slots disponibles
-    alquileres_activos: HashMap<BiciId, AlquilerInfo>,
+    alquileres_activos: HashMap<BiciId, AlquilerPersistido>,
     alquileres_pendientes: HashMap<AlquilerId, EstadoCommit>,
     red_addr: Addr<ActorRed>,
     estaciones_conocidas: Vec<InfoEstacionConfig>,
@@ -45,17 +42,20 @@ pub struct ActorCoordinador {
     proximo_alquiler_id: u32,
     en_eleccion: bool,
     last_heartbeat: Instant,
+    estado_local: EstadoLocal,
 }
 
 impl ActorCoordinador {
     pub fn new(cfg: EstacionConfig, red_addr: Addr<ActorRed>) -> Self {
         let slots_config = cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
+        let estado_local = EstadoLocal::new(cfg.estacion_id);
+        let alquileres_activos = estado_local.leer_alquileres();
         Self {
             estacion_id: cfg.estacion_id,
             slots_config,
             ubicacion: cfg.ubicacion,
             slots: HashMap::new(),
-            alquileres_activos: HashMap::new(),
+            alquileres_activos,
             alquileres_pendientes: HashMap::new(),
             red_addr,
             estaciones_conocidas: cfg.estaciones,
@@ -66,6 +66,7 @@ impl ActorCoordinador {
             proximo_alquiler_id: cfg.estacion_id * ALQUILERES_POR_ESTACION,
             en_eleccion: false,
             last_heartbeat: Instant::now(),
+            estado_local,
         }
     }
 
@@ -123,10 +124,14 @@ impl ActorCoordinador {
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
 
         let token = estado.token.unwrap();
-        self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
-            token: token.clone(),
+        let persistido = AlquilerPersistido {
+            bici_id: estado.bici_id,
             user_id: estado.user_id,
-        });
+            token: token.clone(),
+            inicio: "now".to_string(),
+        };
+        self.alquileres_activos.insert(estado.bici_id, persistido.clone());
+        self.estado_local.registrar_alquiler(persistido);
 
         //le aviso al usuario
         estado.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerOk {
@@ -190,6 +195,7 @@ impl ActorCoordinador {
         }
         if estacion_id == self.estacion_id {
             self.alquileres_activos.remove(&bici_id);
+            self.estado_local.cerrar_alquiler(bici_id);
         } else {
             self.enviar_bully(estacion_id, BullyMsg::AlquilerCerrado { bici_id });
         }
@@ -428,6 +434,7 @@ impl Handler<DevolverBici> for ActorCoordinador {
             token: alquiler.token,
             monto_real: monto,
         }));
+        self.estado_local.cerrar_alquiler(msg.bici_id);
         msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
         self.actualizar_estado();
     }
@@ -452,6 +459,7 @@ impl Handler<BiciDetectada> for ActorCoordinador {
                 token: alquiler.token,
                 monto_real: 50.0,
             }));
+            self.estado_local.cerrar_alquiler(msg.bici_id);
             println!("BiciDetectada: cobrando alquiler bici {}", msg.bici_id);
             self.actualizar_estado();
         } else {
@@ -512,6 +520,7 @@ impl Handler<IncomingBully> for ActorCoordinador {
             }
             BullyMsg::AlquilerCerrado { bici_id } => {
                 if self.alquileres_activos.remove(&bici_id).is_some() {
+                    self.estado_local.cerrar_alquiler(bici_id);
                     println!("AlquilerCerrado: bici {} cerrada por líder", bici_id);
                     self.actualizar_estado();
                 }

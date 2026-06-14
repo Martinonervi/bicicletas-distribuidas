@@ -4,6 +4,7 @@ mod config;
 mod actor_red;
 mod actor_conexion;
 mod mensajes;
+mod estado_local;
 
 use actix::{Actor, AsyncContext};
 use actor_coordinador::*;
@@ -13,16 +14,17 @@ use config::EstacionConfig;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tipos::BullyMsg;
 
-#[actix::main]
-async fn main() {
+fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let path = &args[1];
     let contenido = std::fs::read_to_string(path).unwrap();
     let cfg: EstacionConfig = serde_json::from_str(&contenido).unwrap();
 
-    let pagos_addr = "127.0.0.1:8081".parse().unwrap();
-    let puerto_app = cfg.puerto_app;
-    let puerto_estaciones = cfg.puerto_estaciones;
+    let system = actix::System::new();
+    system.block_on(async move {
+        let pagos_addr = "127.0.0.1:8081".parse().unwrap();
+        let puerto_app = cfg.puerto_app;
+        let puerto_estaciones = cfg.puerto_estaciones;
 
     let coord_addr = ActorCoordinador::create(|ctx| {
         let red_addr = ActorRed::new(pagos_addr, puerto_estaciones, ctx.address()).start();
@@ -60,5 +62,7 @@ async fn main() {
     });
 
 
-    tokio::signal::ctrl_c().await.unwrap();
+    });
+
+    system.run()
 }

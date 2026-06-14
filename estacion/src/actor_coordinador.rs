@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
 use crate::actor_slot::*;
 use crate::actor_red::{ActorRed, MsgPagos, MsgRed};
-use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion, ALQUILERES_POR_ESTACION};
+use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion, ALQUILERES_POR_ESTACION, TIMEOUT_ALQUILER_SECS, INTERVALO_MONITOR_SECS};
 use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::actor_conexion::{ConexionActor, EnviarRespuesta};
 use crate::actor_coordinador::RolEstacion::Lider;
@@ -11,6 +11,7 @@ use crate::actor_coordinador::RolEstacion::Lider;
 struct AlquilerInfo {
     token: String,
     user_id: UserId,
+    inicio: Instant,
 }
 
 enum RolEstacion {
@@ -126,6 +127,7 @@ impl ActorCoordinador {
         self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
             token: token.clone(),
             user_id: estado.user_id,
+            inicio: Instant::now(),
         });
 
         //le aviso al usuario
@@ -221,6 +223,23 @@ impl Actor for ActorCoordinador {
 
         // mandar estado al lider una vez que se resuelva la eleccion
         ctx.run_later(Duration::from_secs(4), |act, _ctx| {
+            act.actualizar_estado();
+        });
+
+        ctx.run_interval(Duration::from_secs(INTERVALO_MONITOR_SECS), |act, _ctx| {
+            let vencidos: Vec<BiciId> = act.alquileres_activos.iter()
+                .filter(|(_, info)| info.inicio.elapsed() > Duration::from_secs(TIMEOUT_ALQUILER_SECS))
+                .map(|(bici_id, _)| *bici_id)
+                .collect();
+            for bici_id in vencidos {
+                if let Some(alquiler) = act.alquileres_activos.remove(&bici_id) {
+                    println!("Alquiler vencido: bici {}", bici_id);
+                    act.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
+                        token: alquiler.token,
+                        monto_real: 100.0,
+                    }));
+                }
+            }
             act.actualizar_estado();
         });
 

@@ -7,6 +7,8 @@ pub type BiciId = u32;
 pub type UserId = u32;
 
 pub const ALQUILERES_POR_ESTACION: AlquilerId = 100;
+pub const TIMEOUT_ALQUILER_SECS: u64 = 3600; // 1 hora
+pub const INTERVALO_MONITOR_SECS: u64 = 60;  // chequeo cada 1 minuto
 
 // app serializa y manda
 // estacion (actorConexion) deserializa y manda a coordinador

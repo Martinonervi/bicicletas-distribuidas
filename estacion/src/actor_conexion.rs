@@ -58,9 +58,10 @@ impl Actor for ConexionActor {
                             resp_addr: self_addr.clone(),
                         });
                     }
-                    MsgApp::DevolverBici { bici_id, .. } => {
+                    MsgApp::DevolverBici { bici_id, slot_id, .. } => {
                         coord.do_send(DevolverBici {
                             bici_id,
+                            slot_id,
                             resp_addr: self_addr.clone(),
                         });
                     }

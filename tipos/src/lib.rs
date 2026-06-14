@@ -19,7 +19,7 @@ pub const PENALIDAD_ROBO: f64 = 500.0;       // monto fijo si vence el alquiler
 pub enum MsgApp {
     ConsultarDisponibilidad { ubicacion: (f64, f64) },
     SolicitarAlquiler { user_id: UserId, bici_id: BiciId, slot_id: SlotId },
-    DevolverBici { user_id: UserId, bici_id: BiciId, inicio: String, token_preauth: Option<String> },
+    DevolverBici { user_id: UserId, bici_id: BiciId, slot_id: SlotId, inicio: String, token_preauth: Option<String> },
 }
 
 //estacion (actorConexion) manda, app recibe
@@ -57,5 +57,5 @@ pub struct InfoEstacion {
     pub ubicacion: (f64, f64),
     pub bicis_disponibles: Vec<BiciId>,
     pub slots_libres: usize,
-    pub alquileres_activos: Vec<(BiciId, String, u64)>, // (bici_id, token, timestamp_inicio)
+    pub alquileres_activos: Vec<(BiciId, Option<String>, UserId, u64)>, // (bici_id, token, user_id, timestamp_inicio)
 }

@@ -7,13 +7,11 @@ use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyM
 use std::time::{SystemTime, UNIX_EPOCH};
 use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::actor_conexion::{ConexionActor, EnviarRespuesta};
-use crate::actor_coordinador::RolEstacion::Lider;
-
 struct AlquilerInfo {
-    token: String,
+    token: Option<String>,
     user_id: UserId,
     inicio: Instant,
-    timestamp_inicio: u64, // para reportar al líder
+    timestamp_inicio: u64,
 }
 
 enum RolEstacion {
@@ -27,6 +25,7 @@ struct EstadoCommit {
     user_id: UserId,
     slot_listo: bool,
     pagos_listo: bool,
+    pagos_pendiente: bool, // false = offline, no esperamos respuesta de pagos
     token: Option<String>,
     pub resp_addr: Addr<ConexionActor>,
 }
@@ -44,6 +43,7 @@ pub struct ActorCoordinador {
     cache_estaciones: HashMap<EstacionId, InfoEstacion>,
     consultas_pendientes: VecDeque<Addr<ConexionActor>>,
     devoluciones_pendientes: VecDeque<BiciId>,
+    pagos_online: bool,
     rol_estacion: RolEstacion,
     proximo_alquiler_id: u32,
     en_eleccion: bool,
@@ -65,6 +65,7 @@ impl ActorCoordinador {
             cache_estaciones: HashMap::new(),
             consultas_pendientes: VecDeque::new(),
             devoluciones_pendientes: VecDeque::new(),
+            pagos_online: false,
             rol_estacion: RolEstacion::Normal { lider_id: None },
             proximo_alquiler_id: cfg.estacion_id * ALQUILERES_POR_ESTACION,
             en_eleccion: false,
@@ -120,37 +121,35 @@ impl ActorCoordinador {
     }
 
     fn commit_2pc(&mut self, alquiler_id: AlquilerId, estado: EstadoCommit, slot_addr: Addr<ActorSlot>) {
-        //commit slot
         slot_addr.do_send(CommitSlot { alquiler_id });
-        //commit pagos
-        self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
+        if estado.pagos_pendiente {
+            self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
+        }
 
-        let token = estado.token.unwrap();
+        let token_preauth = estado.token.clone().unwrap_or_default();
         let timestamp_inicio = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
         self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
-            token: token.clone(),
+            token: estado.token,
             user_id: estado.user_id,
             inicio: Instant::now(),
             timestamp_inicio,
         });
 
-        //le aviso al usuario
         estado.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerOk {
             bici_id: estado.bici_id,
-            token_preauth: token,
+            token_preauth,
             inicio: "now".to_string(),
         }));
-        println!("usuario a reservado bici: {}", estado.bici_id);
+        println!("usuario reservó bici: {}", estado.bici_id);
         self.actualizar_estado();
-
     }
     fn info_propia(&self) -> InfoEstacion {
         let bicis_disponibles: Vec<BiciId> = self.slots_config.iter()
             .map(|(_, bici_id)| *bici_id)
             .filter(|bici_id| !self.alquileres_activos.contains_key(bici_id))
             .collect();
-        let alquileres: Vec<(BiciId, String, u64)> = self.alquileres_activos.iter()
-            .map(|(bici_id, info)| (*bici_id, info.token.clone(), info.timestamp_inicio))
+        let alquileres: Vec<(BiciId, Option<String>, UserId, u64)> = self.alquileres_activos.iter()
+            .map(|(bici_id, info)| (*bici_id, info.token.clone(), info.user_id, info.timestamp_inicio))
             .collect();
         InfoEstacion {
             station_id: self.estacion_id,
@@ -190,21 +189,22 @@ impl ActorCoordinador {
         let dueno = self.cache_estaciones.values()
             .find_map(|info| {
                 info.alquileres_activos.iter()
-                    .find(|(b, _, _)| *b == bici_id)
-                    .map(|(_, token, ts)| (info.station_id, token.clone(), *ts))
+                    .find(|(b, _, _, _)| *b == bici_id)
+                    .map(|(_, token, user_id, ts)| (info.station_id, token.clone(), *user_id, *ts))
             });
-        let Some((estacion_id, token, timestamp_inicio)) = dueno else {
+        let Some((estacion_id, token, user_id, timestamp_inicio)) = dueno else {
             println!("DevolverBiciRemota: no se encontró dueño para bici {}", bici_id);
             return;
         };
         let monto = Self::calcular_monto_desde_timestamp(timestamp_inicio);
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token,
+            user_id,
             monto_real: monto,
         }));
         println!("Líder: cobrando alquiler remoto bici {} (dueña {}) monto ${:.2}", bici_id, estacion_id, monto);
         if let Some(info) = self.cache_estaciones.get_mut(&estacion_id) {
-            info.alquileres_activos.retain(|(b, _, _)| *b != bici_id);
+            info.alquileres_activos.retain(|(b, _, _, _)| *b != bici_id);
         }
         if estacion_id == self.estacion_id {
             self.alquileres_activos.remove(&bici_id);
@@ -252,6 +252,7 @@ impl Actor for ActorCoordinador {
                     println!("Alquiler vencido: bici {} cobrando penalidad ${:.2}", bici_id, PENALIDAD_ROBO);
                     act.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
                         token: alquiler.token,
+                        user_id: alquiler.user_id,
                         monto_real: PENALIDAD_ROBO,
                     }));
                 }
@@ -307,31 +308,32 @@ impl Handler<SolicitarAlquiler> for ActorCoordinador {
         let alquiler_id = self.proximo_alquiler_id;
         self.proximo_alquiler_id += 1;
 
+        let pagos_pendiente = self.pagos_online;
         let estado_commit = EstadoCommit {
             slot_id: msg.slot_id,
             bici_id: msg.bici_id,
             user_id: msg.user_id,
             slot_listo: false,
             pagos_listo: false,
+            pagos_pendiente,
             token: None,
             resp_addr: msg.resp_addr.clone(),
         };
         self.alquileres_pendientes.insert(alquiler_id, estado_commit);
 
-        //hago commit 2P
-        //slot
         slot_addr.do_send(PrepareSlot {
             alquiler_id,
             user_id: msg.user_id,
             bici_id: msg.bici_id,
         });
 
-        //pagos
-        self.red_addr.do_send(MsgRed::Pagos(MsgPagos::PreAutorizar {
-            alquiler_id,
-            user_id: msg.user_id,
-            monto: 100.0, // monto fijo por ahora, en un futuro tiempo tmb
-        }));
+        if pagos_pendiente {
+            self.red_addr.do_send(MsgRed::Pagos(MsgPagos::PreAutorizar {
+                alquiler_id,
+                user_id: msg.user_id,
+                monto: 100.0,
+            }));
+        }
     }
 }
 
@@ -347,9 +349,8 @@ impl Handler<SlotListo> for ActorCoordinador {
     fn handle(&mut self, msg: SlotListo, ctx: &mut Context<Self>) {
         if let Some(estado) = self.alquileres_pendientes.get_mut(&msg.alquiler_id) {
             estado.slot_listo = true;
-            if !estado.pagos_listo { //si falta pagos return
-                return;
-            }
+            let listo = !estado.pagos_pendiente || estado.pagos_listo;
+            if !listo { return; }
         } else {
             //si alquiler no existe significa que me llego un PagosAbort antes
             // tengo que avisarle al slot
@@ -445,12 +446,13 @@ impl Handler<PagosRechazado> for ActorCoordinador {
 #[rtype(result = "()")]
 pub struct DevolverBici {
     pub bici_id: BiciId,
+    pub slot_id: SlotId,
     pub resp_addr: Addr<ConexionActor>,
 }
 
 impl Handler<DevolverBici> for ActorCoordinador {
     type Result = ();
-    fn handle(&mut self, msg: DevolverBici, ctx: &mut Context<Self>) {
+    fn handle(&mut self, msg: DevolverBici, _ctx: &mut Context<Self>) {
         let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) else {
             msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
                 motivo: "no hay alquiler activo para esa bici".to_string(),
@@ -458,9 +460,13 @@ impl Handler<DevolverBici> for ActorCoordinador {
             return;
         };
 
+        if let Some(slot_addr) = self.slots.get(&msg.slot_id) {
+            slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
+        }
         let monto = Self::calcular_monto(alquiler.inicio);
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token: alquiler.token,
+            user_id: alquiler.user_id,
             monto_real: monto,
         }));
         msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
@@ -486,6 +492,7 @@ impl Handler<BiciDetectada> for ActorCoordinador {
             let monto = Self::calcular_monto(alquiler.inicio);
             self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
                 token: alquiler.token,
+                user_id: alquiler.user_id,
                 monto_real: monto,
             }));
             println!("BiciDetectada: cobrando alquiler bici {} monto ${:.2}", msg.bici_id, monto);
@@ -582,5 +589,29 @@ impl Handler<ConsultarDisponibilidad> for ActorCoordinador {
                 }));
             }
         }
+    }
+}
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct PagosConectado;
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct PagosDesconectado;
+
+impl Handler<PagosConectado> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, _msg: PagosConectado, _ctx: &mut Context<Self>) {
+        self.pagos_online = true;
+        println!("ESTACION {}: pagos conectado", self.estacion_id);
+    }
+}
+
+impl Handler<PagosDesconectado> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, _msg: PagosDesconectado, _ctx: &mut Context<Self>) {
+        self.pagos_online = false;
+        println!("ESTACION {}: pagos desconectado", self.estacion_id);
     }
 }

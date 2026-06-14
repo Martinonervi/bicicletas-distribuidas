@@ -1,4 +1,4 @@
-use actix::{Actor, Context, Handler, Message, MessageResult, Addr, AsyncContext};
+use actix::{Actor, Context, Handler, Message, Addr, AsyncContext};
 use tipos::AlquilerId;
 use crate::actor_coordinador::*;
 pub enum EstadoSlot {
@@ -33,29 +33,8 @@ pub struct PrepareSlot {
     pub bici_id: u32,
 }
 
-#[derive(Message)]
-#[rtype(result = "()")]
-pub struct CommitSlot {
-    pub alquiler_id: u32
-}
-
-#[derive(Message)]
-#[rtype(result = "()")]
-pub struct AbortSlot {
-    pub bici_id: u32,
-}
-
-#[derive(Message)]
-#[rtype(result = "()")]
-pub struct LiberarSlot {
-    pub bici_id: u32,
-}
-
-
-//le llega PrepareSlot, si esta libre le manda SlotListo, sino SlotOcupado
 impl Handler<PrepareSlot> for ActorSlot {
     type Result = ();
-
     fn handle(&mut self, msg: PrepareSlot, ctx: &mut Context<Self>) -> Self::Result {
         match self.estado {
             EstadoSlot::Disponible => {
@@ -68,6 +47,11 @@ impl Handler<PrepareSlot> for ActorSlot {
     }
 }
 
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct CommitSlot {
+    pub alquiler_id: u32
+}
 impl Handler<CommitSlot> for ActorSlot {
     type Result = ();
     fn handle(&mut self, _msg: CommitSlot, _ctx: &mut Context<Self>) {
@@ -76,6 +60,11 @@ impl Handler<CommitSlot> for ActorSlot {
     }
 }
 
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct AbortSlot {
+    pub bici_id: u32,
+}
 impl Handler<AbortSlot> for ActorSlot {
     type Result = ();
     fn handle(&mut self, _msg: AbortSlot, _ctx: &mut Context<Self>) {
@@ -83,6 +72,11 @@ impl Handler<AbortSlot> for ActorSlot {
     }
 }
 
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct LiberarSlot {
+    pub bici_id: u32,
+}
 impl Handler<LiberarSlot> for ActorSlot {
     type Result = ();
     fn handle(&mut self, msg: LiberarSlot, _ctx: &mut Context<Self>) {

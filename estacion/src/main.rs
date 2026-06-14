@@ -5,13 +5,51 @@ mod actor_red;
 mod actor_conexion;
 mod mensajes;
 
-use actix::{Actor, AsyncContext};
+use actix::{Actor, Addr, AsyncContext};
 use actor_coordinador::*;
 use actor_red::ActorRed;
 use actor_conexion::ConexionActor;
 use config::EstacionConfig;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tipos::BullyMsg;
+use tokio::io::{AsyncBufReadExt, BufReader};
+
+const CMD_PAGOS_OFF: &str = "pagos_off";
+const CMD_PAGOS_ON: &str = "pagos_on";
+const CMD_BICI_DETECTADA: &str = "bici_detectada";
+
+async fn escuchar_stdin(coord: Addr<ActorCoordinador>) {
+    println!("Comandos disponibles:");
+    println!("  {}", CMD_PAGOS_OFF);
+    println!("  {}", CMD_PAGOS_ON);
+    println!("  {} <slot_id> <bici_id>", CMD_BICI_DETECTADA);
+
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        match parts.as_slice() {
+            [CMD_PAGOS_OFF] => coord.do_send(PagosDesconectado),
+            [CMD_PAGOS_ON]  => coord.do_send(PagosConectado),
+            [CMD_BICI_DETECTADA, slot, bici] => {
+                if let (Ok(slot_id), Ok(bici_id)) = (slot.parse(), bici.parse()) {
+                    coord.do_send(BiciDetectada { slot_id, bici_id });
+                }
+            }
+            _ => println!("Comando no reconocido: '{}'", line),
+        }
+    }
+}
+
+async fn escuchar_app(coord: Addr<ActorCoordinador>, puerto_app: u16) {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", puerto_app)).await.unwrap();
+    let arbiter = actix::Arbiter::current();
+    loop {
+        let (socket, _) = listener.accept().await.unwrap();
+        let (reader, writer) = socket.into_split();
+        let coord = coord.clone();
+        arbiter.spawn(async move {
+            ConexionActor::new(reader, writer, coord).start();
+        });
+    }
+}
 
 #[actix::main]
 async fn main() {
@@ -20,7 +58,7 @@ async fn main() {
     let contenido = std::fs::read_to_string(path).unwrap();
     let cfg: EstacionConfig = serde_json::from_str(&contenido).unwrap();
 
-    let pagos_addr = "127.0.0.1:8081".parse().unwrap();
+    let pagos_addr = cfg.pagos_addr.parse().unwrap();
     let puerto_app = cfg.puerto_app;
     let puerto_estaciones = cfg.puerto_estaciones;
 
@@ -29,36 +67,6 @@ async fn main() {
         ActorCoordinador::new(cfg, red_addr)
     });
 
-    // lector de stdin (sensor físico de bici)
-    let coord_stdin = coord_addr.clone();
-    tokio::spawn(async move {
-        let mut lines = BufReader::new(tokio::io::stdin()).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() == 2 {
-                if let (Ok(slot_id), Ok(bici_id)) = (parts[0].parse(), parts[1].parse()) {
-                    coord_stdin.do_send(BiciDetectada { slot_id, bici_id });
-                }
-            }
-        }
-    });
-
-    // listener TCP — el ConexionActor se inicia en el arbiter de actix
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", puerto_app)).await.unwrap();
-    let arbiter = actix::Arbiter::current();
-    let coord_bully = coord_addr.clone();
-    tokio::spawn(async move {
-        loop {
-            let (socket, _) = listener.accept().await.unwrap();
-            let (reader, writer) = socket.into_split();
-            let coord = coord_addr.clone();
-            //necesito qu eel arbiter registre el actor (como estoy dentro de una tarea no lo registra automaticamete me parece)
-            arbiter.spawn(async move {
-                ConexionActor::new(reader, writer, coord).start();
-            });
-        }
-    });
-
-
-    tokio::signal::ctrl_c().await.unwrap();
+    tokio::spawn(escuchar_app(coord_addr.clone(), puerto_app));
+    escuchar_stdin(coord_addr).await;
 }

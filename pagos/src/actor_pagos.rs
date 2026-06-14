@@ -54,7 +54,8 @@ pub struct Commit {
 #[derive(Message)]
 #[rtype(result = "PagosResp")]
 pub struct Cobrar {
-    pub token: String,
+    pub token: Option<String>,
+    pub user_id: UserId,
     pub monto_real: f64,
 }
 
@@ -102,10 +103,14 @@ impl Handler<Cobrar> for ActorPagos {
     type Result = MessageResult<Cobrar>;
 
     fn handle(&mut self, msg: Cobrar, _ctx: &mut Context<Self>) -> Self::Result {
-        match self.autorizaciones.get(&msg.token) {
+        let Some(token) = msg.token else {
+            println!("Cobro directo user {} ${:.2}", msg.user_id, msg.monto_real);
+            return MessageResult(PagosResp::Ok { token: String::new(), alquiler_id: 0 });
+        };
+        match self.autorizaciones.get(&token) {
             Some(Autorizacion { estado: EstadoAutorizacion::Confirmada, .. }) => {
-                let auth = self.autorizaciones.remove(&msg.token).unwrap();
-                MessageResult(PagosResp::Ok { token: msg.token, alquiler_id: auth.alquiler_id })
+                let auth = self.autorizaciones.remove(&token).unwrap();
+                MessageResult(PagosResp::Ok { token, alquiler_id: auth.alquiler_id })
             }
             Some(_) => MessageResult(PagosResp::Rechazado { motivo: "alquiler no confirmado".to_string(), alquiler_id: 0 }),
             None => MessageResult(PagosResp::Rechazado { motivo: "token no encontrado".to_string(), alquiler_id: 0 }),
@@ -171,17 +176,17 @@ mod tests {
     async fn cobrar_consume_el_token() {
         let actor = ActorPagos::new().start();
         actor.send(preautorizar(3)).await.unwrap();
-        let resp = actor.send(Cobrar { token: "tok_3".to_string(), monto_real: 80.0 }).await.unwrap();
+        let resp = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Ok { .. }));
 
-        let resp2 = actor.send(Cobrar { token: "tok_3".to_string(), monto_real: 80.0 }).await.unwrap();
+        let resp2 = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.unwrap();
         assert!(matches!(resp2, PagosResp::Rechazado { .. }));
     }
 
     #[actix::test]
     async fn cobrar_token_invalido_es_rechazado() {
         let actor = ActorPagos::new().start();
-        let resp = actor.send(Cobrar { token: "tok_inexistente".to_string(), monto_real: 50.0 }).await.unwrap();
+        let resp = actor.send(Cobrar { token: Some("tok_inexistente".to_string()), user_id: 1, monto_real: 50.0 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
@@ -208,7 +213,7 @@ mod tests {
         let commit = actor.send(Commit { alquiler_id: 5 }).await.unwrap();
         assert!(matches!(commit, PagosResp::Ok { .. }));
 
-        let cobro = actor.send(Cobrar { token, monto_real: 75.0 }).await.unwrap();
+        let cobro = actor.send(Cobrar { token: Some(token), user_id: 1, monto_real: 75.0 }).await.unwrap();
         assert!(matches!(cobro, PagosResp::Ok { .. }));
     }
 }

@@ -19,7 +19,7 @@ pub struct EstadoLocal {
 
 impl EstadoLocal {
     pub fn new(estacion_id: u32) -> Self {
-        let path = PathBuf::from(format!("estado_est_{}.json", estacion_id));
+        let path = PathBuf::from(format!("estacion/estado_est_{}.json", estacion_id));
         if !path.exists() {
             let mut file = OpenOptions::new()
                 .write(true)

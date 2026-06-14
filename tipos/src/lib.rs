@@ -9,6 +9,8 @@ pub type UserId = u32;
 pub const ALQUILERES_POR_ESTACION: AlquilerId = 100;
 pub const TIMEOUT_ALQUILER_SECS: u64 = 3600; // 1 hora
 pub const INTERVALO_MONITOR_SECS: u64 = 60;  // chequeo cada 1 minuto
+pub const TARIFA_POR_MINUTO: f64 = 1.0;      // $1 por minuto
+pub const PENALIDAD_ROBO: f64 = 500.0;       // monto fijo si vence el alquiler
 
 // app serializa y manda
 // estacion (actorConexion) deserializa y manda a coordinador
@@ -55,5 +57,5 @@ pub struct InfoEstacion {
     pub ubicacion: (f64, f64),
     pub bicis_disponibles: Vec<BiciId>,
     pub slots_libres: usize,
-    pub alquileres_activos: Vec<(BiciId, String)>,
+    pub alquileres_activos: Vec<(BiciId, String, u64)>, // (bici_id, token, timestamp_inicio)
 }

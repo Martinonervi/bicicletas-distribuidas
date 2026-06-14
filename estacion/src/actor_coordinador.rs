@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
 use crate::actor_slot::*;
 use crate::actor_red::{ActorRed, MsgPagos, MsgRed};
-use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion, ALQUILERES_POR_ESTACION, TIMEOUT_ALQUILER_SECS, INTERVALO_MONITOR_SECS};
+use tipos::{EstacionId, SlotId, AlquilerId, BiciId, UserId, RespEstacion, BullyMsg, InfoEstacion, ALQUILERES_POR_ESTACION, TIMEOUT_ALQUILER_SECS, INTERVALO_MONITOR_SECS, TARIFA_POR_MINUTO, PENALIDAD_ROBO};
+use std::time::{SystemTime, UNIX_EPOCH};
 use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::actor_conexion::{ConexionActor, EnviarRespuesta};
 use crate::actor_coordinador::RolEstacion::Lider;
@@ -12,6 +13,7 @@ struct AlquilerInfo {
     token: String,
     user_id: UserId,
     inicio: Instant,
+    timestamp_inicio: u64, // para reportar al líder
 }
 
 enum RolEstacion {
@@ -124,10 +126,12 @@ impl ActorCoordinador {
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
 
         let token = estado.token.unwrap();
+        let timestamp_inicio = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
         self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
             token: token.clone(),
             user_id: estado.user_id,
             inicio: Instant::now(),
+            timestamp_inicio,
         });
 
         //le aviso al usuario
@@ -145,8 +149,8 @@ impl ActorCoordinador {
             .map(|(_, bici_id)| *bici_id)
             .filter(|bici_id| !self.alquileres_activos.contains_key(bici_id))
             .collect();
-        let alquileres: Vec<(BiciId, String)> = self.alquileres_activos.iter()
-            .map(|(bici_id, info)| (*bici_id, info.token.clone()))
+        let alquileres: Vec<(BiciId, String, u64)> = self.alquileres_activos.iter()
+            .map(|(bici_id, info)| (*bici_id, info.token.clone(), info.timestamp_inicio))
             .collect();
         InfoEstacion {
             station_id: self.estacion_id,
@@ -155,6 +159,17 @@ impl ActorCoordinador {
             slots_libres: self.slots.len() - self.alquileres_activos.len(),
             alquileres_activos: alquileres,
         }
+    }
+
+    fn calcular_monto(inicio: Instant) -> f64 {
+        let minutos = inicio.elapsed().as_secs() / 60;
+        (minutos as f64) * TARIFA_POR_MINUTO
+    }
+
+    fn calcular_monto_desde_timestamp(timestamp_inicio: u64) -> f64 {
+        let ahora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let minutos = ahora.saturating_sub(timestamp_inicio) / 60;
+        (minutos as f64) * TARIFA_POR_MINUTO
     }
 
     fn procesar_devolucion_remota(&mut self, bici_id: BiciId) {
@@ -175,20 +190,21 @@ impl ActorCoordinador {
         let dueno = self.cache_estaciones.values()
             .find_map(|info| {
                 info.alquileres_activos.iter()
-                    .find(|(b, _)| *b == bici_id)
-                    .map(|(_, token)| (info.station_id, token.clone()))
+                    .find(|(b, _, _)| *b == bici_id)
+                    .map(|(_, token, ts)| (info.station_id, token.clone(), *ts))
             });
-        let Some((estacion_id, token)) = dueno else {
+        let Some((estacion_id, token, timestamp_inicio)) = dueno else {
             println!("DevolverBiciRemota: no se encontró dueño para bici {}", bici_id);
             return;
         };
+        let monto = Self::calcular_monto_desde_timestamp(timestamp_inicio);
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token,
-            monto_real: 50.0,
+            monto_real: monto,
         }));
-        println!("Líder: cobrando alquiler remoto bici {} (dueña {})", bici_id, estacion_id);
+        println!("Líder: cobrando alquiler remoto bici {} (dueña {}) monto ${:.2}", bici_id, estacion_id, monto);
         if let Some(info) = self.cache_estaciones.get_mut(&estacion_id) {
-            info.alquileres_activos.retain(|(b, _)| *b != bici_id);
+            info.alquileres_activos.retain(|(b, _, _)| *b != bici_id);
         }
         if estacion_id == self.estacion_id {
             self.alquileres_activos.remove(&bici_id);
@@ -233,10 +249,10 @@ impl Actor for ActorCoordinador {
                 .collect();
             for bici_id in vencidos {
                 if let Some(alquiler) = act.alquileres_activos.remove(&bici_id) {
-                    println!("Alquiler vencido: bici {}", bici_id);
+                    println!("Alquiler vencido: bici {} cobrando penalidad ${:.2}", bici_id, PENALIDAD_ROBO);
                     act.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
                         token: alquiler.token,
-                        monto_real: 100.0,
+                        monto_real: PENALIDAD_ROBO,
                     }));
                 }
             }
@@ -442,7 +458,7 @@ impl Handler<DevolverBici> for ActorCoordinador {
             return;
         };
 
-        let monto = 50.0; // TODO: calcular según tiempo
+        let monto = Self::calcular_monto(alquiler.inicio);
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token: alquiler.token,
             monto_real: monto,
@@ -467,11 +483,12 @@ impl Handler<BiciDetectada> for ActorCoordinador {
         slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
 
         if let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) {
+            let monto = Self::calcular_monto(alquiler.inicio);
             self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
                 token: alquiler.token,
-                monto_real: 50.0,
+                monto_real: monto,
             }));
-            println!("BiciDetectada: cobrando alquiler bici {}", msg.bici_id);
+            println!("BiciDetectada: cobrando alquiler bici {} monto ${:.2}", msg.bici_id, monto);
             self.actualizar_estado();
         } else {
             println!("BiciDetectada: bici {} es cross-station", msg.bici_id);

@@ -18,7 +18,7 @@ pub const PENALIDAD_ROBO: f64 = 500.0;       // monto fijo si vence el alquiler
 #[serde(tag = "tipo")]
 pub enum MsgApp {
     ConsultarDisponibilidad { ubicacion: (f64, f64) },
-    SolicitarAlquiler { user_id: UserId, bici_id: BiciId, slot_id: SlotId },
+    SolicitarAlquiler { user_id: UserId, slot_id: SlotId },
     DevolverBici { user_id: UserId, bici_id: BiciId, slot_id: SlotId, inicio: String, token_preauth: Option<String> },
 }
 

@@ -1,0 +1,53 @@
+use actix::{Context, Handler};
+use tipos::RespEstacion;
+use crate::actor_slot::*;
+use crate::actor_red::{MsgPagos, MsgRed};
+use crate::actor_conexion::EnviarRespuesta;
+use super::*;
+
+impl Handler<DevolverBici> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, msg: DevolverBici, _ctx: &mut Context<Self>) {
+        let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) else {
+            msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
+                motivo: "no hay alquiler activo para esa bici".to_string(),
+            }));
+            return;
+        };
+
+        if let Some(slot_addr) = self.slots.get(&msg.slot_id) {
+            slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
+        }
+        let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
+        self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
+            token: alquiler.token,
+            user_id: alquiler.user_id,
+            monto_real: monto,
+        }));
+        msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
+        self.actualizar_estado();
+    }
+}
+
+impl Handler<BiciDetectada> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, msg: BiciDetectada, _ctx: &mut Context<Self>) {
+        let Some(slot_addr) = self.slots.get(&msg.slot_id) else { return };
+        slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
+
+        if let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) {
+            let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
+            self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
+                token: alquiler.token,
+                user_id: alquiler.user_id,
+                monto_real: monto,
+            }));
+            println!("BiciDetectada: cobrando alquiler bici {} monto ${:.2}", msg.bici_id, monto);
+            self.actualizar_estado();
+        } else {
+            println!("BiciDetectada: bici {} es cross-station", msg.bici_id);
+            self.actualizar_estado();
+            self.procesar_devolucion_remota(msg.bici_id);
+        }
+    }
+}

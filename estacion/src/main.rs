@@ -3,7 +3,6 @@ mod actor_coordinador;
 mod config;
 mod actor_red;
 mod actor_conexion;
-mod mensajes;
 
 use actix::{Actor, Addr, AsyncContext};
 use actor_coordinador::*;

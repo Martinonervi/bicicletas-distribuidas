@@ -2,9 +2,10 @@ use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, Receiver};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
-use crate::actor_coordinador::{ActorCoordinador, PagosOk, PagosRechazado, PagosConectado, PagosDesconectado};
+use crate::actor_coordinador::{ActorCoordinador, PagosOk, PagosRechazado, PagosConectado, PagosDesconectado, IncomingBully};
 use serde::{Serialize, Deserialize};
 use tipos::{BullyMsg, UserId};
 
@@ -53,84 +54,82 @@ impl ActorRed {
     }
 }
 
+// acepta conexiones de las estaciones y le manda al coordinador los mensajes
+async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>) {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", puerto_bully)).await.unwrap();
+    println!("Escuchando bully en puerto {}", puerto_bully);
+    loop {
+        let (socket, _) = listener.accept().await.unwrap();
+        let coord = coord.clone();
+        tokio::spawn(async move {
+            let mut lines = tokio::io::BufReader::new(socket).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                match serde_json::from_str::<tipos::BullyMsg>(&line) {
+                    Ok(msg) => coord.do_send(IncomingBully(msg)),
+                    Err(e) => eprintln!("Error deserializando bully: {e}"),
+                }
+            }
+        });
+    }
+}
+
+//lee de pagos y se lo pasa al coordinador
+async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinador>) {
+    let mut lines = BufReader::new(reader).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        match serde_json::from_str::<RespPagos>(&line) {
+            Ok(RespPagos::Ok { token, alquiler_id }) => {
+                coord.do_send(PagosOk { alquiler_id, token });
+            }
+            Ok(RespPagos::Rechazado { alquiler_id, .. }) => {
+                coord.do_send(PagosRechazado { alquiler_id });
+            }
+            Err(e) => eprintln!("Error deserializando pagos: {e}"),
+        }
+    }
+}
+
+async fn manejar_conexion_pagos(stream: TcpStream, coord: Addr<ActorCoordinador>, red_self: Addr<ActorRed>) {
+    let (pagos_tx, mut pagos_rx) = tokio::sync::mpsc::channel::<MsgPagos>(64);
+    red_self.do_send(PagosConectadoInterno { tx: pagos_tx });
+
+    let (reader, mut writer) = stream.into_split();
+    let mut read_handle = tokio::spawn(leer_respuestas_pagos(reader, coord));
+
+    loop {
+        tokio::select! { // select! espera a que cualquiera de los dos futures avance, ejecuta ese bloque, y vuelve al loop.
+            msg_opt = pagos_rx.recv() => {
+                let Some(msg) = msg_opt else { break; };
+                let json = serde_json::to_string(&msg).unwrap();
+                if writer.write_all(format!("{}\n", json).as_bytes()).await.is_err() {
+                    eprintln!("Error escribiendo a pagos");
+                    break;
+                }
+            }
+            //si la tarea termina hace break
+            _ = &mut read_handle => { break; }
+        }
+    }
+    read_handle.abort();
+    red_self.do_send(PagosDesconectadoInterno);
+}
+
+async fn tarea_pagos(pagos_addr: SocketAddr, coord: Addr<ActorCoordinador>, red_self: Addr<ActorRed>) {
+    loop {
+        match TcpStream::connect(pagos_addr).await {
+            Ok(stream) => manejar_conexion_pagos(stream, coord.clone(), red_self.clone()).await,
+            Err(e) => eprintln!("No se pudo conectar a pagos: {e}"),
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+}
+
 impl Actor for ActorRed {
     type Context = Context<Self>;
 
     fn started(&mut self, ctx: &mut Context<Self>) {
-        let pagos_addr = self.pagos_addr;
-        let puerto_bully = self.puerto_bully;
-        let red_self = ctx.address();
-
-        let coord_bully = self.coord_addr.clone();
-        tokio::spawn(async move {
-            let listener = tokio::net::TcpListener::bind(("127.0.0.1", puerto_bully)).await.unwrap();
-            println!("Escuchando bully en puerto {}", puerto_bully);
-            loop {
-                let (socket, _) = listener.accept().await.unwrap();
-                let coord = coord_bully.clone();
-                tokio::spawn(async move {
-                    use crate::actor_coordinador::IncomingBully;
-                    let mut lines = tokio::io::BufReader::new(socket).lines();
-                    while let Ok(Some(line)) = lines.next_line().await {
-                        match serde_json::from_str::<tipos::BullyMsg>(&line) {
-                            Ok(msg) => coord.do_send(IncomingBully(msg)),
-                            Err(e) => eprintln!("Error deserializando bully: {e}"),
-                        }
-                    }
-                });
-            }
-        });
-
-        let coord_pagos = self.coord_addr.clone();
-        tokio::spawn(async move {
-            loop {
-                match TcpStream::connect(pagos_addr).await {
-                    Ok(stream) => {
-                        let (pagos_tx, mut pagos_rx) = tokio::sync::mpsc::channel::<MsgPagos>(64);
-                        red_self.do_send(PagosConectadoInterno { tx: pagos_tx });
-
-                        let (reader, mut writer) = stream.into_split();
-                        let coord_read = coord_pagos.clone();
-
-                        let mut read_handle = tokio::spawn(async move {
-                            let mut lines = BufReader::new(reader).lines();
-                            while let Ok(Some(line)) = lines.next_line().await {
-                                match serde_json::from_str::<RespPagos>(&line) {
-                                    Ok(RespPagos::Ok { token, alquiler_id }) => {
-                                        coord_read.do_send(PagosOk { alquiler_id, token });
-                                    }
-                                    Ok(RespPagos::Rechazado { alquiler_id, .. }) => {
-                                        coord_read.do_send(PagosRechazado { alquiler_id });
-                                    }
-                                    Err(e) => eprintln!("Error deserializando pagos: {e}"),
-                                }
-                            }
-                        });
-
-                        loop {
-                            tokio::select! {
-                                msg_opt = pagos_rx.recv() => {
-                                    let Some(msg) = msg_opt else { break; };
-                                    let json = serde_json::to_string(&msg).unwrap();
-                                    if writer.write_all(format!("{}\n", json).as_bytes()).await.is_err() {
-                                        eprintln!("Error escribiendo a pagos");
-                                        break;
-                                    }
-                                }
-                                _ = &mut read_handle => {
-                                    // pagos cerró la conexión (detectado por el read task)
-                                    break;
-                                }
-                            }
-                        }
-                        read_handle.abort();
-                        red_self.do_send(PagosDesconectadoInterno);
-                    }
-                    Err(e) => eprintln!("No se pudo conectar a pagos: {e}"),
-                }
-                tokio::time::sleep(Duration::from_secs(3)).await;
-            }
-        });
+        tokio::spawn(tarea_bully(self.puerto_bully, self.coord_addr.clone()));
+        tokio::spawn(tarea_pagos(self.pagos_addr, self.coord_addr.clone(), ctx.address()));
     }
 }
 

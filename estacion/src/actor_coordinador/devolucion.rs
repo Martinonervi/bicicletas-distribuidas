@@ -18,6 +18,7 @@ impl Handler<DevolverBici> for ActorCoordinador {
         if let Some(slot_addr) = self.slots.get(&msg.slot_id) {
             slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
         }
+        self.slots_estado.insert(msg.slot_id, Some(msg.bici_id));
         let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token: alquiler.token,
@@ -29,11 +30,14 @@ impl Handler<DevolverBici> for ActorCoordinador {
     }
 }
 
+//No funciona cross stations, la consigna dice algo como que detecta la bici
+//igua teniendo el de arriba que lo manda el cliente este pierde sentido para mi 
 impl Handler<BiciDetectada> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, msg: BiciDetectada, _ctx: &mut Context<Self>) {
         let Some(slot_addr) = self.slots.get(&msg.slot_id) else { return };
         slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
+        self.slots_estado.insert(msg.slot_id, Some(msg.bici_id));
 
         if let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) {
             let monto = ActorCoordinador::calcular_monto(alquiler.inicio);

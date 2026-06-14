@@ -1,16 +1,19 @@
 use actix::{Context, Handler};
+use std::time::Duration;
 use tipos::RespEstacion;
 use crate::actor_slot::*;
 use crate::actor_red::{MsgPagos, MsgRed};
 use crate::actor_conexion::EnviarRespuesta;
 use super::*;
 
+const TIMEOUT_2PC_SECS: u64 = 10;
+
 impl Handler<SolicitarAlquiler> for ActorCoordinador {
     type Result = ();
-    fn handle(&mut self, msg: SolicitarAlquiler, _ctx: &mut Context<Self>) {
-        let Some(&(_, bici_id)) = self.slots_config.iter().find(|(s, _)| *s == msg.slot_id) else {
+    fn handle(&mut self, msg: SolicitarAlquiler, ctx: &mut Context<Self>) {
+        let Some(Some(bici_id)) = self.slots_estado.get(&msg.slot_id).copied() else {
             msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
-                motivo: "slot no encontrado en esta estacion".to_string(),
+                motivo: "slot sin bici disponible".to_string(),
             }));
             return;
         };
@@ -58,6 +61,22 @@ impl Handler<SolicitarAlquiler> for ActorCoordinador {
                 monto: 100.0,
             }));
         }
+
+        // por si pagos cae durante el 2PCommit
+        ctx.run_later(Duration::from_secs(TIMEOUT_2PC_SECS), move |act, _ctx| {
+            let Some(estado) = act.alquileres_pendientes.remove(&alquiler_id) else { return };
+            if estado.slot_listo {
+                if let Some(slot_addr) = act.slots.get(&estado.slot_id) {
+                    slot_addr.do_send(AbortSlot { bici_id: estado.bici_id });
+                }
+            }
+            if let Some(token) = estado.token {
+                act.red_addr.do_send(MsgRed::Pagos(MsgPagos::Revertir { token }));
+            }
+            estado.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
+                motivo: "timeout en transaccion".to_string(),
+            }));
+        });
     }
 }
 

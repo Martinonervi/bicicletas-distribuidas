@@ -50,6 +50,10 @@ impl ActorCoordinador {
         for id in ids {
             self.enviar_bully(id, BullyMsg::Coordinator { lider_id: self.estacion_id });
         }
+        let estaciones: Vec<InfoEstacion> = self.cache_estaciones.values().cloned().collect();
+        while let Some(resp_addr) = self.consultas_pendientes.pop_front() {
+            resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones: estaciones.clone() }));
+        }
     }
 }
 

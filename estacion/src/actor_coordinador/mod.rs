@@ -38,6 +38,7 @@ struct EstadoCommit {
 pub struct ActorCoordinador {
      estacion_id: EstacionId,
      slots_config: Vec<(SlotId, BiciId)>,
+     slots_estado: HashMap<SlotId, Option<BiciId>>,
      ubicacion: (f64, f64),
      slots: HashMap<SlotId, Addr<ActorSlot>>,
      alquileres_activos: HashMap<BiciId, AlquilerInfo>,
@@ -56,10 +57,12 @@ pub struct ActorCoordinador {
 
 impl ActorCoordinador {
     pub fn new(cfg: EstacionConfig, red_addr: Addr<ActorRed>) -> Self {
-        let slots_config = cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
+        let slots_config: Vec<(SlotId, BiciId)> = cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
+        let slots_estado = slots_config.iter().map(|&(slot_id, bici_id)| (slot_id, Some(bici_id))).collect();
         Self {
             estacion_id: cfg.estacion_id,
             slots_config,
+            slots_estado,
             ubicacion: cfg.ubicacion,
             slots: HashMap::new(),
             alquileres_activos: HashMap::new(),
@@ -82,6 +85,7 @@ impl ActorCoordinador {
         if estado.pagos_pendiente {
             self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
         }
+        self.slots_estado.insert(estado.slot_id, None);
         let token_preauth = estado.token.clone().unwrap_or_default();
         let timestamp_inicio = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
         self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
@@ -100,10 +104,11 @@ impl ActorCoordinador {
     }
 
      fn info_propia(&self) -> InfoEstacion {
-        let bicis_disponibles: Vec<BiciId> = self.slots_config.iter()
-            .map(|(_, bici_id)| *bici_id)
+        let bicis_disponibles: Vec<BiciId> = self.slots_estado.values()
+            .filter_map(|opt| *opt)
             .filter(|bici_id| !self.alquileres_activos.contains_key(bici_id))
             .collect();
+        let slots_libres = self.slots_estado.values().filter(|opt| opt.is_none()).count();
         let alquileres: Vec<(BiciId, Option<String>, UserId, u64)> = self.alquileres_activos.iter()
             .map(|(bici_id, info)| (*bici_id, info.token.clone(), info.user_id, info.timestamp_inicio))
             .collect();
@@ -111,7 +116,7 @@ impl ActorCoordinador {
             station_id: self.estacion_id,
             ubicacion: self.ubicacion,
             bicis_disponibles,
-            slots_libres: self.slots.len() - self.alquileres_activos.len(),
+            slots_libres,
             alquileres_activos: alquileres,
         }
     }

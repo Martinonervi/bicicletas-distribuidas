@@ -7,6 +7,7 @@ pub struct EstacionConfig {
     pub ubicacion: (f64, f64),
     pub puerto_app: u16,
     pub puerto_estaciones: u16,
+    pub pagos_addr: String,
     pub slots: Vec<SlotConfig>,
     pub estaciones: Vec<InfoEstacionConfig>,
 }

@@ -9,8 +9,8 @@ use tipos::{BiciId, UserId};
 pub struct AlquilerPersistido {
     pub bici_id: BiciId,
     pub user_id: UserId,
-    pub token: String,
-    pub inicio: String,
+    pub token: Option<String>,
+    pub timestamp_inicio: u64,
 }
 
 pub struct EstadoLocal {

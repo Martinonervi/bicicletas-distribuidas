@@ -116,6 +116,7 @@ name = "estacion"
 version = "0.1.0"
 dependencies = [
  "actix",
+ "pagos",
  "serde",
  "serde_json",
  "tipos",

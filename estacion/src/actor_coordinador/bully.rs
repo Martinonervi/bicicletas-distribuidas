@@ -1,0 +1,112 @@
+use actix::{Context, Handler};
+use std::time::{Duration, Instant};
+use tipos::{BullyMsg, InfoEstacion, EstacionId, RespEstacion};
+use crate::actor_conexion::EnviarRespuesta;
+use super::*;
+
+impl ActorCoordinador {
+    pub fn enviar_bully(&self, dest_id: EstacionId, msg: BullyMsg) {
+        use crate::actor_red::MsgRed;
+        if let Some(est) = self.estaciones_conocidas.iter().find(|e| e.estacion_id == dest_id) {
+            self.red_addr.do_send(MsgRed::EnviarBully {
+                dest_addr: est.addr.clone(),
+                msg,
+            });
+        }
+    }
+
+    pub fn iniciar_eleccion(&mut self, ctx: &mut Context<Self>) {
+        if self.en_eleccion { return; }
+        println!("ESTACION {}: iniciando elección", self.estacion_id);
+        self.en_eleccion = true;
+        let mayores: Vec<EstacionId> = self.estaciones_conocidas.iter()
+            .filter(|e| e.estacion_id > self.estacion_id)
+            .map(|e| e.estacion_id)
+            .collect();
+
+        if mayores.is_empty() {
+            self.asumir_liderazgo();
+            return;
+        }
+        for id in mayores {
+            self.enviar_bully(id, BullyMsg::Election { estacion_id: self.estacion_id });
+        }
+        ctx.run_later(Duration::from_secs(3), |act, _ctx| {
+            if act.en_eleccion {
+                act.asumir_liderazgo();
+            }
+        });
+    }
+
+    pub fn asumir_liderazgo(&mut self) {
+        println!("ESTACION {}: soy el nuevo líder", self.estacion_id);
+        self.en_eleccion = false;
+        self.rol_estacion = RolEstacion::Lider;
+        let info = self.info_propia();
+        self.cache_estaciones.insert(self.estacion_id, info);
+        let ids: Vec<EstacionId> = self.estaciones_conocidas.iter()
+            .map(|e| e.estacion_id)
+            .collect();
+        for id in ids {
+            self.enviar_bully(id, BullyMsg::Coordinator { lider_id: self.estacion_id });
+        }
+        let estaciones: Vec<InfoEstacion> = self.cache_estaciones.values().cloned().collect();
+        while let Some(resp_addr) = self.consultas_pendientes.pop_front() {
+            resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones: estaciones.clone() }));
+        }
+    }
+}
+
+impl Handler<IncomingBully> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, msg: IncomingBully, ctx: &mut Context<Self>) {
+        match msg.0 {
+            BullyMsg::Election { estacion_id } => {
+                if estacion_id < self.estacion_id {
+                    self.enviar_bully(estacion_id, BullyMsg::Ok { estacion_id: self.estacion_id });
+                    self.iniciar_eleccion(ctx);
+                }
+            }
+            BullyMsg::Ok { .. } => {
+                self.en_eleccion = false;
+            }
+            BullyMsg::Coordinator { lider_id } => {
+                println!("ESTACION {}: nuevo líder es {}", self.estacion_id, lider_id);
+                self.en_eleccion = false;
+                self.rol_estacion = RolEstacion::Normal { lider_id: Some(lider_id) };
+                self.last_heartbeat = Instant::now();
+                self.actualizar_estado();
+                while let Some(bici_id) = self.devoluciones_pendientes.pop_front() {
+                    self.enviar_bully(lider_id, BullyMsg::DevolverBiciRemota { bici_id });
+                }
+            }
+            BullyMsg::Heartbeat { .. } => {
+                self.last_heartbeat = Instant::now();
+            }
+            BullyMsg::ActualizarEstado { info } => {
+                self.cache_estaciones.insert(info.station_id, info);
+            }
+            BullyMsg::ConsultarDisponibilidad { estacion_id } => {
+                let RolEstacion::Lider = self.rol_estacion else { return };
+                let estaciones: Vec<InfoEstacion> = self.cache_estaciones.values().cloned().collect();
+                self.enviar_bully(estacion_id, BullyMsg::RespDisponibilidad { estaciones });
+            }
+            BullyMsg::RespDisponibilidad { estaciones } => {
+                if let Some(resp_addr) = self.consultas_pendientes.pop_front() {
+                    resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
+                }
+            }
+            BullyMsg::DevolverBiciRemota { bici_id } => {
+                let RolEstacion::Lider = self.rol_estacion else { return };
+                self.lider_cobrar_remota(bici_id);
+            }
+            BullyMsg::AlquilerCerrado { bici_id } => {
+                if self.alquileres_activos.remove(&bici_id).is_some() {
+                    self.estado_local.cerrar_alquiler(bici_id);
+                    println!("AlquilerCerrado: bici {} cerrada por líder", bici_id);
+                    self.actualizar_estado();
+                }
+            }
+        }
+    }
+}

@@ -1,7 +1,10 @@
-use actix::{Actor, Context, Handler, Message, MessageResult};
+use actix::{Actor, AsyncContext, Context, Handler, Message, MessageResult};
 use std::collections::HashMap;
+use std::time::Duration;
 use serde::Serialize;
 use tipos::*;
+
+const TIMEOUT_PREAUTH_SECS: u64 = 30;
 
 #[derive(Serialize, Debug, Clone)]
 #[serde(tag = "tipo")]
@@ -54,7 +57,8 @@ pub struct Commit {
 #[derive(Message)]
 #[rtype(result = "PagosResp")]
 pub struct Cobrar {
-    pub token: String,
+    pub token: Option<String>,
+    pub user_id: UserId,
     pub monto_real: f64,
 }
 
@@ -68,7 +72,7 @@ pub struct Revertir {
 impl Handler<PreAutorizar> for ActorPagos {
     type Result = MessageResult<PreAutorizar>;
 
-    fn handle(&mut self, msg: PreAutorizar, _ctx: &mut Context<Self>) -> Self::Result {
+    fn handle(&mut self, msg: PreAutorizar, ctx: &mut Context<Self>) -> Self::Result {
         let usuario_tiene_alquiler_activo = self.autorizaciones.values().any(|a| a.user_id == msg.user_id);
         if usuario_tiene_alquiler_activo {
             return MessageResult(PagosResp::Rechazado { motivo: "usuario ya tiene un alquiler activo".to_string(), alquiler_id: msg.alquiler_id });
@@ -79,6 +83,15 @@ impl Handler<PreAutorizar> for ActorPagos {
             monto_preauth: msg.monto,
             alquiler_id: msg.alquiler_id,
             estado: EstadoAutorizacion::Pendiente,
+        });
+        let token_clone = token.clone();
+        ctx.run_later(Duration::from_secs(TIMEOUT_PREAUTH_SECS), move |act, _ctx| {
+            if let Some(auth) = act.autorizaciones.get(&token_clone) {
+                if matches!(auth.estado, EstadoAutorizacion::Pendiente) {
+                    act.autorizaciones.remove(&token_clone);
+                    println!("PreAuth expirada: {}", token_clone);
+                }
+            }
         });
         MessageResult(PagosResp::Ok { token, alquiler_id: msg.alquiler_id })
     }
@@ -102,12 +115,15 @@ impl Handler<Cobrar> for ActorPagos {
     type Result = MessageResult<Cobrar>;
 
     fn handle(&mut self, msg: Cobrar, _ctx: &mut Context<Self>) -> Self::Result {
-        match self.autorizaciones.get(&msg.token) {
-            Some(Autorizacion { estado: EstadoAutorizacion::Confirmada, .. }) => {
-                let auth = self.autorizaciones.remove(&msg.token).unwrap();
-                MessageResult(PagosResp::Ok { token: msg.token, alquiler_id: auth.alquiler_id })
+        let Some(token) = msg.token else {
+            println!("Cobro directo user {} ${:.2}", msg.user_id, msg.monto_real);
+            return MessageResult(PagosResp::Ok { token: String::new(), alquiler_id: 0 });
+        };
+        match self.autorizaciones.get(&token) {
+            Some(_) => {
+                let auth = self.autorizaciones.remove(&token).unwrap();
+                MessageResult(PagosResp::Ok { token, alquiler_id: auth.alquiler_id })
             }
-            Some(_) => MessageResult(PagosResp::Rechazado { motivo: "alquiler no confirmado".to_string(), alquiler_id: 0 }),
             None => MessageResult(PagosResp::Rechazado { motivo: "token no encontrado".to_string(), alquiler_id: 0 }),
         }
     }
@@ -172,17 +188,17 @@ mod tests {
         let actor = ActorPagos::new().start();
         actor.send(preautorizar(3)).await.unwrap();
         actor.send(Commit { alquiler_id: 3 }).await.unwrap();
-        let resp = actor.send(Cobrar { token: "tok_3".to_string(), monto_real: 80.0 }).await.unwrap();
+        let resp = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Ok { .. }));
 
-        let resp2 = actor.send(Cobrar { token: "tok_3".to_string(), monto_real: 80.0 }).await.unwrap();
+        let resp2 = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.unwrap();
         assert!(matches!(resp2, PagosResp::Rechazado { .. }));
     }
 
     #[actix::test]
     async fn cobrar_token_invalido_es_rechazado() {
         let actor = ActorPagos::new().start();
-        let resp = actor.send(Cobrar { token: "tok_inexistente".to_string(), monto_real: 50.0 }).await.unwrap();
+        let resp = actor.send(Cobrar { token: Some("tok_inexistente".to_string()), user_id: 1, monto_real: 50.0 }).await.unwrap();
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
@@ -209,7 +225,7 @@ mod tests {
         let commit = actor.send(Commit { alquiler_id: 5 }).await.unwrap();
         assert!(matches!(commit, PagosResp::Ok { .. }));
 
-        let cobro = actor.send(Cobrar { token, monto_real: 75.0 }).await.unwrap();
+        let cobro = actor.send(Cobrar { token: Some(token), user_id: 1, monto_real: 75.0 }).await.unwrap();
         assert!(matches!(cobro, PagosResp::Ok { .. }));
     }
 }

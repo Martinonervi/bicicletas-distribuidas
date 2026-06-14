@@ -165,20 +165,25 @@ async fn main() {
                         println!("Ya tenés un alquiler activo.");
                         continue;
                     }
-                    print!("> Ingrese bici_id: ");
-                    std::io::stdout().flush().unwrap();
-                    let bici_id: u32 = leer_linea().parse().unwrap();
                     print!("> Ingrese slot_id: ");
                     std::io::stdout().flush().unwrap();
                     let slot_id: u32 = leer_linea().parse().unwrap();
-                    let msg = MsgApp::SolicitarAlquiler { user_id, bici_id, slot_id };
+                    let msg = MsgApp::SolicitarAlquiler { user_id, slot_id };
                     if tx_cmd.blocking_send(msg).is_err() { break; }
                 }
                 "3" => {
                     let locked = alquiler_activo.lock().unwrap();
                     if let Some((bici_id, token_preauth, inicio)) = locked.as_ref() {
-                        let msg = MsgApp::DevolverBici { user_id, bici_id: *bici_id, inicio: inicio.clone(), token_preauth: token_preauth.clone() };
-                        if tx_cmd.blocking_send(msg).is_err() { break; }
+                        print!("> Ingrese slot_id donde dejás la bici: ");
+                        use std::io::Write;
+                        std::io::stdout().flush().unwrap();
+                        drop(locked);
+                        let slot_id: u32 = leer_linea().parse().unwrap();
+                        let locked = alquiler_activo.lock().unwrap();
+                        if let Some((bici_id, token_preauth, inicio)) = locked.as_ref() {
+                            let msg = MsgApp::DevolverBici { user_id, bici_id: *bici_id, slot_id, inicio: inicio.clone(), token_preauth: token_preauth.clone() };
+                            drop(locked);
+                            if tx_cmd.blocking_send(msg).is_err() { break; } }
                     } else {
                         println!("No tenés un alquiler activo.");
                     }

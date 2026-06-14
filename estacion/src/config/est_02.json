@@ -3,6 +3,7 @@
   "ubicacion": [3.0, 4.0],
   "puerto_app": 9002,
   "puerto_estaciones": 9102,
+  "pagos_addr": "127.0.0.1:8081",
   "slots": [
     { "slot_id": 1, "bici_id": 3 },
     { "slot_id": 2, "bici_id": 4 }

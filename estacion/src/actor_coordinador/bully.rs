@@ -79,6 +79,9 @@ impl Handler<IncomingBully> for ActorCoordinador {
                 while let Some(bici_id) = self.devoluciones_pendientes.pop_front() {
                     self.enviar_bully(lider_id, BullyMsg::DevolverBiciRemota { bici_id });
                 }
+                for _ in 0..self.consultas_pendientes.len() {
+                    self.enviar_bully(lider_id, BullyMsg::ConsultarDisponibilidad { estacion_id: self.estacion_id });
+                }
             }
             BullyMsg::Heartbeat { .. } => {
                 self.last_heartbeat = Instant::now();
@@ -104,13 +107,15 @@ impl Handler<IncomingBully> for ActorCoordinador {
                 let RolEstacion::Lider = self.rol_estacion else { return };
                 self.lider_cobrar_remota(bici_id);
             }
-            BullyMsg::AlquilerCerrado { bici_id } => {
+            BullyMsg::AlquilerCerrado { bici_id, monto } => {
                 if let Some(alquiler) = self.alquileres_activos.remove(&bici_id) {
                     let lamport = self.tick_lamport();
                     let timestamp_fin = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-                    let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
                     self.estado_local.cerrar_alquiler(bici_id, timestamp_fin, monto, lamport);
-                    println!("AlquilerCerrado: bici {} cerrada por líder", bici_id);
+                    println!("AlquilerCerrado: bici {} cerrada por líder, monto ${:.2}", bici_id, monto);
+                    if let Some(resp_addr) = alquiler.resp_addr {
+                        resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
+                    }
                     self.actualizar_estado();
                 }
             }

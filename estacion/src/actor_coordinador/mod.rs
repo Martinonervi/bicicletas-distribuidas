@@ -19,6 +19,7 @@ struct AlquilerInfo {
     inicio: Instant,
     timestamp_inicio: u64,
     alquiler_id: AlquilerId,
+    resp_addr: Option<Addr<ConexionActor>>,
 }
 
 enum RolEstacion {
@@ -78,6 +79,7 @@ impl ActorCoordinador {
                 inicio,
                 timestamp_inicio: pers.inicio,
                 alquiler_id: pers.id,
+                resp_addr: None,
             });
         }
         // Si existe estado previo usamos los slots persistidos, si no inicializamos desde config
@@ -144,6 +146,7 @@ impl ActorCoordinador {
             inicio: Instant::now(),
             timestamp_inicio,
             alquiler_id,
+            resp_addr: Some(estado.resp_addr.clone()),
         });
         estado.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerOk {
             bici_id: estado.bici_id,
@@ -155,9 +158,9 @@ impl ActorCoordinador {
     }
 
      fn info_propia(&self) -> InfoEstacion {
-        let bicis_disponibles: Vec<BiciId> = self.slots_estado.values()
-            .filter_map(|opt| *opt)
-            .filter(|bici_id| !self.alquileres_activos.contains_key(bici_id))
+        let bicis_disponibles: Vec<(SlotId, BiciId)> = self.slots_estado.iter()
+            .filter_map(|(slot_id, opt)| opt.map(|bici_id| (*slot_id, bici_id)))
+            .filter(|(_, bici_id)| !self.alquileres_activos.contains_key(bici_id))
             .collect();
         let slots_libres = self.slots_estado.values().filter(|opt| opt.is_none()).count();
         let alquileres: Vec<(BiciId, Option<String>, UserId, u64)> = self.alquileres_activos.iter()
@@ -223,9 +226,13 @@ impl ActorCoordinador {
             let lamport = self.tick_lamport();
             let timestamp_fin = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
             self.estado_local.cerrar_alquiler(bici_id, timestamp_fin, monto, lamport);
-            self.alquileres_activos.remove(&bici_id);
+            if let Some(alquiler) = self.alquileres_activos.remove(&bici_id) {
+                if let Some(resp_addr) = alquiler.resp_addr {
+                    resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
+                }
+            }
         } else {
-            self.enviar_bully(estacion_id, BullyMsg::AlquilerCerrado { bici_id });
+            self.enviar_bully(estacion_id, BullyMsg::AlquilerCerrado { bici_id, monto });
         }
     }
 
@@ -273,6 +280,11 @@ impl Actor for ActorCoordinador {
                         user_id: alquiler.user_id,
                         monto_real: PENALIDAD_ROBO,
                     }));
+                    if let Some(resp_addr) = alquiler.resp_addr {
+                        resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
+                            motivo: format!("alquiler vencido, penalidad ${:.2}", PENALIDAD_ROBO),
+                        }));
+                    }
                 }
             }
             act.actualizar_estado();

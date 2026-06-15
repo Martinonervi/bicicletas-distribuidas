@@ -9,6 +9,8 @@
     { "slot_id": 2, "bici_id": 2 }
   ],
   "estaciones": [
-    { "estacion_id": 2, "addr": "127.0.0.1:9102" }
+    { "estacion_id": 2, "addr": "127.0.0.1:9102" },
+    { "estacion_id": 3, "addr": "127.0.0.1:9103" },
+    { "estacion_id": 4, "addr": "127.0.0.1:9104" }
   ]
 }

@@ -8,5 +8,15 @@
     "estacion_id": 2,
     "addr": "127.0.0.1:9002",
     "ubicacion": [3.0, 4.0]
+  },
+  {
+    "estacion_id": 3,
+    "addr": "127.0.0.1:9003",
+    "ubicacion": [6.0, 0.0]
+  },
+  {
+    "estacion_id": 4,
+    "addr": "127.0.0.1:9004",
+    "ubicacion": [0.0, 8.0]
   }
 ]

@@ -7,8 +7,8 @@ pub type BiciId = u32;
 pub type UserId = u32;
 
 pub const ALQUILERES_POR_ESTACION: AlquilerId = 100;
-pub const TIMEOUT_ALQUILER_SECS: u64 = 3600; // 1 hora
-pub const INTERVALO_MONITOR_SECS: u64 = 60;  // chequeo cada 1 minuto
+pub const TIMEOUT_ALQUILER_SECS: u64 = 10; //3600; // 1 hora
+pub const INTERVALO_MONITOR_SECS: u64 = 5;  // chequeo cada 1 minuto
 pub const TARIFA_POR_MINUTO: f64 = 1.0;      // $1 por minuto
 pub const PENALIDAD_ROBO: f64 = 500.0;       // monto fijo si vence el alquiler
 
@@ -46,7 +46,7 @@ pub enum BullyMsg {
     ConsultarDisponibilidad { estacion_id: EstacionId },
     RespDisponibilidad { estaciones: Vec<InfoEstacion> },
     DevolverBiciRemota { bici_id: BiciId },
-    AlquilerCerrado { bici_id: BiciId },
+    AlquilerCerrado { bici_id: BiciId, monto: f64 },
 }
 
 
@@ -55,7 +55,7 @@ pub enum BullyMsg {
 pub struct InfoEstacion {
     pub station_id: EstacionId,
     pub ubicacion: (f64, f64),
-    pub bicis_disponibles: Vec<BiciId>,
+    pub bicis_disponibles: Vec<(SlotId, BiciId)>,
     pub slots_libres: usize,
     pub alquileres_activos: Vec<(BiciId, Option<String>, UserId, u64)>, // (bici_id, token, user_id, timestamp_inicio)
 }

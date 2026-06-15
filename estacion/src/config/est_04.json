@@ -1,0 +1,16 @@
+{
+  "estacion_id": 4,
+  "ubicacion": [0.0, 8.0],
+  "puerto_app": 9004,
+  "puerto_estaciones": 9104,
+  "pagos_addr": "127.0.0.1:8081",
+  "slots": [
+    { "slot_id": 1, "bici_id": 7 },
+    { "slot_id": 2, "bici_id": 8 }
+  ],
+  "estaciones": [
+    { "estacion_id": 1, "addr": "127.0.0.1:9101" },
+    { "estacion_id": 2, "addr": "127.0.0.1:9102" },
+    { "estacion_id": 3, "addr": "127.0.0.1:9103" }
+  ]
+}

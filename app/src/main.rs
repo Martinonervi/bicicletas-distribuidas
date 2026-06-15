@@ -67,9 +67,11 @@ async fn main() {
     let estaciones_ordenadas = cargar_n_mas_cercanas(estaciones, (lat, lon), n);
 
     let alquiler_activo: Arc<Mutex<AlquilerState>> = Arc::new(Mutex::new(None));
+    let ubicacion_actual: Arc<Mutex<(f64, f64)>> = Arc::new(Mutex::new((lat, lon)));
     let (tx_cmd, mut rx_cmd) = mpsc::channel::<MsgApp>(32);
 
     let alquiler_clone = alquiler_activo.clone();
+    let ubicacion_clone = ubicacion_actual.clone();
     
     tokio::spawn(async move {
         let mut current_idx = 0;
@@ -85,10 +87,23 @@ async fn main() {
                         match resp_res {
                             Ok(resp) => {
                                 match resp {
-                                    RespEstacion::DisponibilidadRes { estaciones } => {
+                                    RespEstacion::DisponibilidadRes { mut estaciones } => {
+                                        let ub = *ubicacion_clone.lock().unwrap();
+                                        estaciones.sort_by(|a, b| {
+                                            distancia(a.ubicacion, ub)
+                                                .partial_cmp(&distancia(b.ubicacion, ub))
+                                                .unwrap()
+                                        });
                                         println!("\n--- DISPONIBILIDAD ---");
-                                        for e in estaciones {
-                                            println!("  [{}] bicis: {:?} | slots libres: {}", e.station_id, e.bicis_disponibles, e.slots_libres);
+                                        for e in &estaciones {
+                                            let dist = distancia(e.ubicacion, ub);
+                                            let mut bicis_ord = e.bicis_disponibles.clone();
+                                            bicis_ord.sort_by_key(|(slot_id, _)| *slot_id);
+                                            let bicis: Vec<String> = bicis_ord.iter()
+                                                .map(|(slot_id, bici_id)| format!("[slot {}: bici {}]", slot_id, bici_id))
+                                                .collect();
+                                            let bicis_str = if bicis.is_empty() { "sin bicis".to_string() } else { bicis.join(" ") };
+                                            println!("  Estación {} ({:.1} km) — {} | slots libres: {}", e.station_id, dist, bicis_str, e.slots_libres);
                                         }
                                         println!("----------------------");
                                         print!("> Elija una opción: ");
@@ -157,6 +172,7 @@ async fn main() {
                     print!("Ingrese longitud: ");
                     std::io::stdout().flush().unwrap();
                     let lon: f64 = leer_linea().parse().unwrap();
+                    *ubicacion_actual.lock().unwrap() = (lat, lon);
                     let msg = MsgApp::ConsultarDisponibilidad { ubicacion: (lat, lon) };
                     if tx_cmd.blocking_send(msg).is_err() { break; }
                 }

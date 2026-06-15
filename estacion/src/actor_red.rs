@@ -40,17 +40,22 @@ struct PagosConectadoInterno { tx: Sender<MsgPagos> }
 #[rtype(result = "()")]
 struct PagosDesconectadoInterno;
 
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct SetOffline(pub bool);
+
 pub struct ActorRed {
     pagos_addr: SocketAddr,
     puerto_bully: u16,
     coord_addr: Addr<ActorCoordinador>,
     pagos_tx: Option<Sender<MsgPagos>>,
     cola_pendiente: Vec<MsgPagos>,
+    offline: bool,
 }
 
 impl ActorRed {
     pub fn new(pagos_addr: SocketAddr, puerto_bully: u16, coord_addr: Addr<ActorCoordinador>) -> Self {
-        Self { pagos_addr, puerto_bully, coord_addr, pagos_tx: None, cola_pendiente: Vec::new() }
+        Self { pagos_addr, puerto_bully, coord_addr, pagos_tx: None, cola_pendiente: Vec::new(), offline: false }
     }
 }
 
@@ -158,6 +163,7 @@ impl Handler<MsgRed> for ActorRed {
     type Result = ();
 
     fn handle(&mut self, msg: MsgRed, _ctx: &mut Context<Self>) {
+        if self.offline { return; }
         match msg {
             MsgRed::Pagos(msg_pagos) => {
                 let sent = self.pagos_tx.as_ref()
@@ -178,6 +184,23 @@ impl Handler<MsgRed> for ActorRed {
                     }
                 });
             }
+        }
+    }
+}
+
+impl Handler<SetOffline> for ActorRed {
+    type Result = ();
+
+    fn handle(&mut self, msg: SetOffline, _ctx: &mut Context<Self>) {
+        self.offline = msg.0;
+        if msg.0 {
+            self.coord_addr.do_send(PagosDesconectado);
+            println!("Estación OFFLINE");
+        } else {
+            if self.pagos_tx.is_some() {
+                self.coord_addr.do_send(PagosConectado);
+            }
+            println!("Estación ONLINE");
         }
     }
 }

@@ -2,6 +2,7 @@ use actix::{Context, Handler};
 use std::time::{Duration, Instant};
 use tipos::{BullyMsg, InfoEstacion, EstacionId, RespEstacion};
 use crate::actor_conexion::EnviarRespuesta;
+use crate::actor_red::{EstablecerConexionesPersistentes, CerrarConexionesPersistentes, MsgRed};
 use super::*;
 
 impl ActorCoordinador {
@@ -44,6 +45,10 @@ impl ActorCoordinador {
         self.rol_estacion = RolEstacion::Lider;
         let info = self.info_propia();
         self.cache_estaciones.insert(self.estacion_id, info);
+        let addrs: Vec<String> = self.estaciones_conocidas.iter()
+            .map(|e| e.addr.clone())
+            .collect();
+        self.red_addr.do_send(EstablecerConexionesPersistentes(addrs));
         let ids: Vec<EstacionId> = self.estaciones_conocidas.iter()
             .map(|e| e.estacion_id)
             .collect();
@@ -73,6 +78,7 @@ impl Handler<IncomingBully> for ActorCoordinador {
             BullyMsg::Coordinator { lider_id } => {
                 println!("ESTACION {}: nuevo líder es {}", self.estacion_id, lider_id);
                 self.en_eleccion = false;
+                self.red_addr.do_send(CerrarConexionesPersistentes);
                 self.rol_estacion = RolEstacion::Normal { lider_id: Some(lider_id) };
                 self.last_heartbeat = Instant::now();
                 self.actualizar_estado();

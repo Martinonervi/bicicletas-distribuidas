@@ -1,8 +1,9 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::mpsc::{Sender, Receiver};
+use tokio::sync::mpsc::Sender;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
 use crate::actor_coordinador::{ActorCoordinador, PagosOk, PagosRechazado, PagosConectado, PagosDesconectado, IncomingBully};
@@ -44,6 +45,14 @@ struct PagosDesconectadoInterno;
 #[rtype(result = "()")]
 pub struct SetOffline(pub bool);
 
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct EstablecerConexionesPersistentes(pub Vec<String>);
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct CerrarConexionesPersistentes;
+
 pub struct ActorRed {
     pagos_addr: SocketAddr,
     puerto_bully: u16,
@@ -51,11 +60,12 @@ pub struct ActorRed {
     pagos_tx: Option<Sender<MsgPagos>>,
     cola_pendiente: Vec<MsgPagos>,
     offline: bool,
+    conexiones_lider: HashMap<String, Sender<String>>,
 }
 
 impl ActorRed {
     pub fn new(pagos_addr: SocketAddr, puerto_bully: u16, coord_addr: Addr<ActorCoordinador>) -> Self {
-        Self { pagos_addr, puerto_bully, coord_addr, pagos_tx: None, cola_pendiente: Vec::new(), offline: false }
+        Self { pagos_addr, puerto_bully, coord_addr, pagos_tx: None, cola_pendiente: Vec::new(), offline: false, conexiones_lider: HashMap::new() }
     }
 }
 
@@ -119,6 +129,15 @@ async fn manejar_conexion_pagos(stream: TcpStream, coord: Addr<ActorCoordinador>
     red_self.do_send(PagosDesconectadoInterno);
 }
 
+async fn tarea_conexion_persistente(dest_addr: String, mut rx: tokio::sync::mpsc::Receiver<String>) {
+    let Ok(mut stream) = TcpStream::connect(&dest_addr).await else { return };
+    while let Some(json) = rx.recv().await {
+        if stream.write_all(format!("{}\n", json).as_bytes()).await.is_err() {
+            return;
+        }
+    }
+}
+
 async fn tarea_pagos(pagos_addr: SocketAddr, coord: Addr<ActorCoordinador>, red_self: Addr<ActorRed>) {
     loop {
         match TcpStream::connect(pagos_addr).await {
@@ -174,17 +193,52 @@ impl Handler<MsgRed> for ActorRed {
                 }
             }
             MsgRed::EnviarBully { dest_addr, msg } => {
-                tokio::spawn(async move {
-                    match TcpStream::connect(&dest_addr).await {
-                        Ok(mut stream) => {
-                            let json = serde_json::to_string(&msg).unwrap();
+                let es_mensaje_lider = matches!(msg,
+                    BullyMsg::Heartbeat { .. } |
+                    BullyMsg::ActualizarEstado { .. } |
+                    BullyMsg::RespDisponibilidad { .. } |
+                    BullyMsg::AlquilerCerrado { .. } |
+                    BullyMsg::DevolverBiciRemota { .. }
+                );
+                let json = serde_json::to_string(&msg).unwrap();
+                if es_mensaje_lider {
+                    let tx_viva = self.conexiones_lider.get(&dest_addr)
+                        .map(|tx| tx.try_send(json.clone()).is_ok())
+                        .unwrap_or(false);
+                    if !tx_viva {
+                        let (tx, rx) = tokio::sync::mpsc::channel(64);
+                        let _ = tx.try_send(json);
+                        tokio::spawn(tarea_conexion_persistente(dest_addr.clone(), rx));
+                        self.conexiones_lider.insert(dest_addr, tx);
+                    }
+                } else {
+                    tokio::spawn(async move {
+                        if let Ok(mut stream) = TcpStream::connect(&dest_addr).await {
                             let _ = stream.write_all(format!("{}\n", json).as_bytes()).await;
                         }
-                        Err(_) => {}
-                    }
-                });
+                    });
+                }
             }
         }
+    }
+}
+
+impl Handler<EstablecerConexionesPersistentes> for ActorRed {
+    type Result = ();
+    fn handle(&mut self, msg: EstablecerConexionesPersistentes, _ctx: &mut Context<Self>) {
+        self.conexiones_lider.clear();
+        for addr in msg.0 {
+            let (tx, rx) = tokio::sync::mpsc::channel(64);
+            tokio::spawn(tarea_conexion_persistente(addr.clone(), rx));
+            self.conexiones_lider.insert(addr, tx);
+        }
+    }
+}
+
+impl Handler<CerrarConexionesPersistentes> for ActorRed {
+    type Result = ();
+    fn handle(&mut self, _msg: CerrarConexionesPersistentes, _ctx: &mut Context<Self>) {
+        self.conexiones_lider.clear();
     }
 }
 

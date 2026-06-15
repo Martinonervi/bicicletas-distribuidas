@@ -138,13 +138,10 @@ async fn tarea_conexion_persistente(dest_addr: String, mut rx: tokio::sync::mpsc
     }
 }
 
-async fn tarea_pagos(pagos_addr: SocketAddr, coord: Addr<ActorCoordinador>, red_self: Addr<ActorRed>) {
-    loop {
-        match TcpStream::connect(pagos_addr).await {
-            Ok(stream) => manejar_conexion_pagos(stream, coord.clone(), red_self.clone()).await,
-            Err(e) => eprintln!("No se pudo conectar a pagos: {e}"),
-        }
-        tokio::time::sleep(Duration::from_secs(3)).await;
+async fn conectar_pagos(pagos_addr: SocketAddr, coord: Addr<ActorCoordinador>, red_self: Addr<ActorRed>) {
+    match TcpStream::connect(pagos_addr).await {
+        Ok(stream) => manejar_conexion_pagos(stream, coord, red_self).await,
+        Err(e) => eprintln!("No se pudo conectar a pagos: {e}"),
     }
 }
 
@@ -153,7 +150,7 @@ impl Actor for ActorRed {
 
     fn started(&mut self, ctx: &mut Context<Self>) {
         tokio::spawn(tarea_bully(self.puerto_bully, self.coord_addr.clone()));
-        tokio::spawn(tarea_pagos(self.pagos_addr, self.coord_addr.clone(), ctx.address()));
+        tokio::spawn(conectar_pagos(self.pagos_addr, self.coord_addr.clone(), ctx.address()));
     }
 }
 
@@ -181,7 +178,7 @@ impl Handler<PagosDesconectadoInterno> for ActorRed {
 impl Handler<MsgRed> for ActorRed {
     type Result = ();
 
-    fn handle(&mut self, msg: MsgRed, _ctx: &mut Context<Self>) {
+    fn handle(&mut self, msg: MsgRed, ctx: &mut Context<Self>) {
         if self.offline { return; }
         match msg {
             MsgRed::Pagos(msg_pagos) => {
@@ -189,6 +186,10 @@ impl Handler<MsgRed> for ActorRed {
                     .map(|tx| tx.try_send(msg_pagos.clone()).is_ok())
                     .unwrap_or(false);
                 if !sent {
+                    let pagos_addr = self.pagos_addr;
+                    let coord = self.coord_addr.clone();
+                    let red = ctx.address();
+                    tokio::spawn(conectar_pagos(pagos_addr, coord, red));
                     self.cola_pendiente.push(msg_pagos);
                 }
             }

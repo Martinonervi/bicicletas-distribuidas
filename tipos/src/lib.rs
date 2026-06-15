@@ -20,6 +20,7 @@ pub enum MsgApp {
     ConsultarDisponibilidad { ubicacion: (f64, f64) },
     SolicitarAlquiler { user_id: UserId, slot_id: SlotId },
     DevolverBici { user_id: UserId, bici_id: BiciId, slot_id: SlotId, inicio: String, token_preauth: Option<String> },
+    ConsultarRol,
 }
 
 //estacion (actorConexion) manda, app recibe
@@ -30,6 +31,7 @@ pub enum RespEstacion {
     AlquilerError { motivo: String },
     DevolucionOk { monto: f64 },
     DisponibilidadRes { estaciones: Vec<InfoEstacion> },
+    RolRes { es_lider: bool, lider_id: Option<EstacionId> },
 }
 
 // msjs entre estaciones

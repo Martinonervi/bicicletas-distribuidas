@@ -53,6 +53,7 @@ pub struct ActorCoordinador {
      devoluciones_pendientes: VecDeque<BiciId>,
      devoluciones_pendientes_lider: Vec<BiciId>,
      pagos_online: bool,
+     offline: bool,
      rol_estacion: RolEstacion,
      proximo_alquiler_id: u32,
      en_eleccion: bool,
@@ -102,6 +103,7 @@ impl ActorCoordinador {
             devoluciones_pendientes: VecDeque::new(),
             devoluciones_pendientes_lider: Vec::new(),
             pagos_online: false,
+            offline: false,
             rol_estacion: RolEstacion::Normal { lider_id: None },
             proximo_alquiler_id: cfg.estacion_id * ALQUILERES_POR_ESTACION,
             en_eleccion: false,
@@ -373,6 +375,16 @@ pub struct ConsultarDisponibilidad {
 
 #[derive(Message)]
 #[rtype(result = "()")]
+pub struct ConsultarRol {
+    pub resp_addr: Addr<ConexionActor>,
+}
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct EstacionOnline;
+
+#[derive(Message)]
+#[rtype(result = "()")]
 pub struct PagosConectado;
 
 #[derive(Message)]
@@ -389,8 +401,15 @@ impl Handler<ConsultarDisponibilidad> for ActorCoordinador {
                 msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
             }
             RolEstacion::Normal { lider_id: Some(lider_id) } => {
-                self.consultas_pendientes.push_back(msg.resp_addr);
-                self.enviar_bully(lider_id, BullyMsg::ConsultarDisponibilidad { estacion_id: self.estacion_id });
+                if self.offline {
+                    let mut cache = self.cache_estaciones.clone();
+                    cache.insert(self.estacion_id, self.info_propia());
+                    let estaciones: Vec<InfoEstacion> = cache.values().cloned().collect();
+                    msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
+                } else {
+                    self.consultas_pendientes.push_back(msg.resp_addr);
+                    self.enviar_bully(lider_id, BullyMsg::ConsultarDisponibilidad { estacion_id: self.estacion_id });
+                }
             }
             RolEstacion::Normal { lider_id: None } => {
                 msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerError {
@@ -398,6 +417,25 @@ impl Handler<ConsultarDisponibilidad> for ActorCoordinador {
                 }));
             }
         }
+    }
+}
+
+impl Handler<ConsultarRol> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, msg: ConsultarRol, _ctx: &mut Context<Self>) {
+        let (es_lider, lider_id) = match self.rol_estacion {
+            RolEstacion::Lider => (true, Some(self.estacion_id)),
+            RolEstacion::Normal { lider_id } => (false, lider_id),
+        };
+        msg.resp_addr.do_send(EnviarRespuesta(RespEstacion::RolRes { es_lider, lider_id }));
+    }
+}
+
+impl Handler<EstacionOnline> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, _msg: EstacionOnline, ctx: &mut Context<Self>) {
+        self.en_eleccion = false;
+        self.iniciar_eleccion(ctx);
     }
 }
 
@@ -414,5 +452,16 @@ impl Handler<PagosDesconectado> for ActorCoordinador {
     fn handle(&mut self, _msg: PagosDesconectado, _ctx: &mut Context<Self>) {
         self.pagos_online = false;
         println!("ESTACION {}: pagos desconectado", self.estacion_id);
+    }
+}
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct RedOffline(pub bool);
+
+impl Handler<RedOffline> for ActorCoordinador {
+    type Result = ();
+    fn handle(&mut self, msg: RedOffline, _ctx: &mut Context<Self>) {
+        self.offline = msg.0;
     }
 }

@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc::Sender;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
-use crate::actor_coordinador::{ActorCoordinador, PagosOk, PagosRechazado, PagosConectado, PagosDesconectado, IncomingBully};
+use crate::actor_coordinador::{ActorCoordinador, PagosOk, PagosRechazado, PagosConectado, PagosDesconectado, IncomingBully, EstacionOnline, RedOffline};
 use serde::{Serialize, Deserialize};
 use tipos::{BullyMsg, UserId};
 
@@ -59,26 +60,28 @@ pub struct ActorRed {
     coord_addr: Addr<ActorCoordinador>,
     pagos_tx: Option<Sender<MsgPagos>>,
     cola_pendiente: Vec<MsgPagos>,
-    offline: bool,
+    offline: Arc<AtomicBool>,
     conexiones_lider: HashMap<String, Sender<String>>,
 }
 
 impl ActorRed {
     pub fn new(pagos_addr: SocketAddr, puerto_bully: u16, coord_addr: Addr<ActorCoordinador>) -> Self {
-        Self { pagos_addr, puerto_bully, coord_addr, pagos_tx: None, cola_pendiente: Vec::new(), offline: false, conexiones_lider: HashMap::new() }
+        Self { pagos_addr, puerto_bully, coord_addr, pagos_tx: None, cola_pendiente: Vec::new(), offline: Arc::new(AtomicBool::new(false)), conexiones_lider: HashMap::new() }
     }
 }
 
 // acepta conexiones de las estaciones y le manda al coordinador los mensajes
-async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>) {
+async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: Arc<AtomicBool>) {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", puerto_bully)).await.unwrap();
     println!("Escuchando bully en puerto {}", puerto_bully);
     loop {
         let (socket, _) = listener.accept().await.unwrap();
         let coord = coord.clone();
+        let offline = offline.clone();
         tokio::spawn(async move {
             let mut lines = tokio::io::BufReader::new(socket).lines();
             while let Ok(Some(line)) = lines.next_line().await {
+                if offline.load(Ordering::Relaxed) { continue; }
                 match serde_json::from_str::<tipos::BullyMsg>(&line) {
                     Ok(msg) => coord.do_send(IncomingBully(msg)),
                     Err(e) => eprintln!("Error deserializando bully: {e}"),
@@ -149,7 +152,7 @@ impl Actor for ActorRed {
     type Context = Context<Self>;
 
     fn started(&mut self, ctx: &mut Context<Self>) {
-        tokio::spawn(tarea_bully(self.puerto_bully, self.coord_addr.clone()));
+        tokio::spawn(tarea_bully(self.puerto_bully, self.coord_addr.clone(), self.offline.clone()));
         tokio::spawn(conectar_pagos(self.pagos_addr, self.coord_addr.clone(), ctx.address()));
     }
 }
@@ -179,7 +182,7 @@ impl Handler<MsgRed> for ActorRed {
     type Result = ();
 
     fn handle(&mut self, msg: MsgRed, ctx: &mut Context<Self>) {
-        if self.offline { return; }
+        if self.offline.load(Ordering::Relaxed) { return; }
         match msg {
             MsgRed::Pagos(msg_pagos) => {
                 let sent = self.pagos_tx.as_ref()
@@ -247,7 +250,8 @@ impl Handler<SetOffline> for ActorRed {
     type Result = ();
 
     fn handle(&mut self, msg: SetOffline, _ctx: &mut Context<Self>) {
-        self.offline = msg.0;
+        self.offline.store(msg.0, Ordering::Relaxed);
+        self.coord_addr.do_send(RedOffline(msg.0));
         if msg.0 {
             self.coord_addr.do_send(PagosDesconectado);
             println!("Estación OFFLINE");
@@ -255,6 +259,7 @@ impl Handler<SetOffline> for ActorRed {
             if self.pagos_tx.is_some() {
                 self.coord_addr.do_send(PagosConectado);
             }
+            self.coord_addr.do_send(EstacionOnline);
             println!("Estación ONLINE");
         }
     }

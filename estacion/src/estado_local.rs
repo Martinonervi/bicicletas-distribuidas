@@ -31,7 +31,11 @@ pub struct EstadoLocal {
 
 impl EstadoLocal {
     pub fn new(estacion_id: u32) -> Self {
-        Self { path: PathBuf::from(format!("estacion/estado_est_{}.json", estacion_id)) }
+        let path = PathBuf::from(format!("estacion/estado_est_{}.json", estacion_id));
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).ok();
+        }
+        Self { path }
     }
 
     fn leer(&self) -> EstadoPersistido {

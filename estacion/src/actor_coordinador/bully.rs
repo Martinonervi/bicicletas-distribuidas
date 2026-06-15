@@ -105,6 +105,9 @@ impl Handler<IncomingBully> for ActorCoordinador {
                 self.enviar_bully(estacion_id, BullyMsg::RespDisponibilidad { estaciones });
             }
             BullyMsg::RespDisponibilidad { estaciones } => {
+                for info in &estaciones {
+                    self.cache_estaciones.insert(info.station_id, info.clone());
+                }
                 if let Some(resp_addr) = self.consultas_pendientes.pop_front() {
                     resp_addr.do_send(EnviarRespuesta(RespEstacion::DisponibilidadRes { estaciones }));
                 }

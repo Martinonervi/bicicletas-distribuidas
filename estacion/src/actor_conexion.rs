@@ -47,6 +47,9 @@ async fn tarea_lectura(reader: OwnedReadHalf, coord: Addr<ActorCoordinador>, sel
             MsgApp::ConsultarDisponibilidad { .. } => {
                 coord.do_send(ConsultarDisponibilidad { resp_addr: self_addr.clone() });
             }
+            MsgApp::ConsultarRol => {
+                coord.do_send(ConsultarRol { resp_addr: self_addr.clone() });
+            }
         }
     }
 }

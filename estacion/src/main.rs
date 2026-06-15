@@ -28,9 +28,11 @@ async fn escuchar_stdin(coord: Addr<ActorCoordinador>) {
         match parts.as_slice() {
             [CMD_PAGOS_OFF] => coord.do_send(PagosDesconectado),
             [CMD_PAGOS_ON]  => coord.do_send(PagosConectado),
-            [CMD_BICI_DETECTADA, slot, bici] => {
+            [slot, bici] => {
                 if let (Ok(slot_id), Ok(bici_id)) = (slot.parse(), bici.parse()) {
                     coord.do_send(BiciDetectada { slot_id, bici_id });
+                } else {
+                    println!("Error: <slot_id> y <bici_id> deben ser números enteros.");
                 }
             }
             _ => println!("Comando no reconocido: '{}'", line),

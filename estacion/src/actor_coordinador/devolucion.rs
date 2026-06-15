@@ -14,13 +14,15 @@ impl Handler<DevolverBici> for ActorCoordinador {
             }));
             return;
         };
-        self.estado_local.cerrar_alquiler(msg.bici_id);
 
         if let Some(slot_addr) = self.slots.get(&msg.slot_id) {
             slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
         }
         self.slots_estado.insert(msg.slot_id, Some(msg.bici_id));
         let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
+        let lamport = self.tick_lamport();
+        let timestamp_fin = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        self.estado_local.cerrar_alquiler(msg.bici_id, timestamp_fin, monto, lamport);
         self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
             token: alquiler.token,
             user_id: alquiler.user_id,
@@ -41,8 +43,10 @@ impl Handler<BiciDetectada> for ActorCoordinador {
         self.slots_estado.insert(msg.slot_id, Some(msg.bici_id));
 
         if let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) {
-            self.estado_local.cerrar_alquiler(msg.bici_id);
             let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
+            let lamport = self.tick_lamport();
+            let timestamp_fin = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+            self.estado_local.cerrar_alquiler(msg.bici_id, timestamp_fin, monto, lamport);
             self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
                 token: alquiler.token,
                 user_id: alquiler.user_id,

@@ -18,6 +18,7 @@ struct AlquilerInfo {
     user_id: UserId,
     inicio: Instant,
     timestamp_inicio: u64,
+    alquiler_id: AlquilerId,
 }
 
 enum RolEstacion {
@@ -55,6 +56,7 @@ pub struct ActorCoordinador {
      en_eleccion: bool,
      last_heartbeat: Instant,
      pub estado_local: EstadoLocal,
+     lamport_clock: u64,
 }
 
 impl ActorCoordinador {
@@ -63,14 +65,15 @@ impl ActorCoordinador {
         let slots_estado = slots_config.iter().map(|&(slot_id, bici_id)| (slot_id, Some(bici_id))).collect();
         
         let estado_local = EstadoLocal::new(cfg.estacion_id);
-        let persistidos = estado_local.leer_alquileres();
+        let lamport_clock = estado_local.obtener_lamport_maximo();
         let mut alquileres_activos = HashMap::new();
-        for (bici_id, p) in persistidos {
-            alquileres_activos.insert(bici_id, AlquilerInfo {
-                token: p.token,
-                user_id: p.user_id,
+        for (_, pers) in estado_local.leer_alquileres().into_iter().filter(|(_, p)| p.fin.is_none()) {
+            alquileres_activos.insert(pers.bici_id, AlquilerInfo {
+                token: pers.token_preauth.clone(),
+                user_id: pers.user_id,
                 inicio: Instant::now(),
-                timestamp_inicio: p.timestamp_inicio,
+                timestamp_inicio: pers.inicio,
+                alquiler_id: pers.id,
             });
         }
 
@@ -93,7 +96,13 @@ impl ActorCoordinador {
             en_eleccion: false,
             last_heartbeat: Instant::now(),
             estado_local,
+            lamport_clock,
         }
+    }
+
+    pub fn tick_lamport(&mut self) -> u64 {
+        self.lamport_clock += 1;
+        self.lamport_clock
     }
 
      fn commit_2pc(&mut self, alquiler_id: AlquilerId, estado: EstadoCommit, slot_addr: Addr<ActorSlot>) {
@@ -104,17 +113,27 @@ impl ActorCoordinador {
         self.slots_estado.insert(estado.slot_id, None);
         let token_preauth = estado.token.clone().unwrap_or_default();
         let timestamp_inicio = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        
+        let lamport = self.tick_lamport();
+        self.estado_local.registrar_alquiler(AlquilerPersistido {
+            id: alquiler_id,
+            user_id: estado.user_id,
+            bici_id: estado.bici_id,
+            slot_id: estado.slot_id,
+            inicio: timestamp_inicio,
+            fin: None,
+            monto: None,
+            token_preauth: estado.token.clone(),
+            lamport,
+            sincronizado: false,
+        });
+
         self.alquileres_activos.insert(estado.bici_id, AlquilerInfo {
-            token: estado.token.clone(),
+            token: estado.token,
             user_id: estado.user_id,
             inicio: Instant::now(),
             timestamp_inicio,
-        });
-        self.estado_local.registrar_alquiler(AlquilerPersistido {
-            bici_id: estado.bici_id,
-            user_id: estado.user_id,
-            token: estado.token,
-            timestamp_inicio,
+            alquiler_id,
         });
         estado.resp_addr.do_send(EnviarRespuesta(RespEstacion::AlquilerOk {
             bici_id: estado.bici_id,
@@ -190,8 +209,10 @@ impl ActorCoordinador {
             info.alquileres_activos.retain(|(b, _, _, _)| *b != bici_id);
         }
         if estacion_id == self.estacion_id {
+            let lamport = self.tick_lamport();
+            let timestamp_fin = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+            self.estado_local.cerrar_alquiler(bici_id, timestamp_fin, monto, lamport);
             self.alquileres_activos.remove(&bici_id);
-            self.estado_local.cerrar_alquiler(bici_id);
         } else {
             self.enviar_bully(estacion_id, BullyMsg::AlquilerCerrado { bici_id });
         }
@@ -232,7 +253,9 @@ impl Actor for ActorCoordinador {
                 .collect();
             for bici_id in vencidos {
                 if let Some(alquiler) = act.alquileres_activos.remove(&bici_id) {
-                    act.estado_local.cerrar_alquiler(bici_id);
+                    let lamport = act.tick_lamport();
+                    let timestamp_fin = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+                    act.estado_local.cerrar_alquiler(bici_id, timestamp_fin, PENALIDAD_ROBO, lamport);
                     println!("Alquiler vencido: bici {} cobrando penalidad ${:.2}", bici_id, PENALIDAD_ROBO);
                     act.red_addr.do_send(MsgRed::Pagos(MsgPagos::Cobrar {
                         token: alquiler.token,

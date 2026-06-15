@@ -101,8 +101,11 @@ impl Handler<IncomingBully> for ActorCoordinador {
                 self.lider_cobrar_remota(bici_id);
             }
             BullyMsg::AlquilerCerrado { bici_id } => {
-                if self.alquileres_activos.remove(&bici_id).is_some() {
-                    self.estado_local.cerrar_alquiler(bici_id);
+                if let Some(alquiler) = self.alquileres_activos.remove(&bici_id) {
+                    let lamport = self.tick_lamport();
+                    let timestamp_fin = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+                    let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
+                    self.estado_local.cerrar_alquiler(bici_id, timestamp_fin, monto, lamport);
                     println!("AlquilerCerrado: bici {} cerrada por líder", bici_id);
                     self.actualizar_estado();
                 }

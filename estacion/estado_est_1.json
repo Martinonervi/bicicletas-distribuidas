@@ -1,1 +1,0 @@
-{"alquileres":{"101":{"id":101,"user_id":2,"bici_id":1,"slot_id":1,"inicio":1781542230,"fin":1781542240,"monto":500.0,"token_preauth":"tok_101","lamport":4,"sincronizado":false},"100":{"id":100,"user_id":2,"bici_id":1,"slot_id":1,"inicio":1781541587,"fin":1781541594,"monto":0.0,"token_preauth":"tok_100","lamport":2,"sincronizado":false}},"slots":{"2":2,"1":null}}

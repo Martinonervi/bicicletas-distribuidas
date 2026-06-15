@@ -19,6 +19,7 @@ impl Handler<DevolverBici> for ActorCoordinador {
             slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
         }
         self.slots_estado.insert(msg.slot_id, Some(msg.bici_id));
+        self.estado_local.guardar_slots(&self.slots_estado);
         let monto = ActorCoordinador::calcular_monto(alquiler.inicio);
         let lamport = self.tick_lamport();
         let timestamp_fin = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
@@ -41,6 +42,7 @@ impl Handler<BiciDetectada> for ActorCoordinador {
         let Some(slot_addr) = self.slots.get(&msg.slot_id) else { return };
         slot_addr.do_send(LiberarSlot { bici_id: msg.bici_id });
         self.slots_estado.insert(msg.slot_id, Some(msg.bici_id));
+        self.estado_local.guardar_slots(&self.slots_estado);
 
         if let Some(alquiler) = self.alquileres_activos.remove(&msg.bici_id) {
             let monto = ActorCoordinador::calcular_monto(alquiler.inicio);

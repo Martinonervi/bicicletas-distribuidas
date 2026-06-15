@@ -50,6 +50,7 @@ pub struct ActorCoordinador {
      cache_estaciones: HashMap<EstacionId, InfoEstacion>,
      consultas_pendientes: VecDeque<Addr<ConexionActor>>,
      devoluciones_pendientes: VecDeque<BiciId>,
+     devoluciones_pendientes_lider: Vec<BiciId>,
      pagos_online: bool,
      rol_estacion: RolEstacion,
      proximo_alquiler_id: u32,
@@ -62,20 +63,27 @@ pub struct ActorCoordinador {
 impl ActorCoordinador {
     pub fn new(cfg: EstacionConfig, red_addr: Addr<ActorRed>) -> Self {
         let slots_config: Vec<(SlotId, BiciId)> = cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
-        let slots_estado = slots_config.iter().map(|&(slot_id, bici_id)| (slot_id, Some(bici_id))).collect();
         
         let estado_local = EstadoLocal::new(cfg.estacion_id);
         let lamport_clock = estado_local.obtener_lamport_maximo();
+        let (alquileres_persistidos, slots_persistidos) = estado_local.leer_estado();
         let mut alquileres_activos = HashMap::new();
-        for (_, pers) in estado_local.leer_alquileres().into_iter().filter(|(_, p)| p.fin.is_none()) {
+        let ahora_unix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        for (_, pers) in alquileres_persistidos.into_iter().filter(|(_, p)| p.fin.is_none()) {
+            let elapsed = ahora_unix.saturating_sub(pers.inicio);
+            let inicio = Instant::now() - Duration::from_secs(elapsed);
             alquileres_activos.insert(pers.bici_id, AlquilerInfo {
                 token: pers.token_preauth.clone(),
                 user_id: pers.user_id,
-                inicio: Instant::now(),
+                inicio,
                 timestamp_inicio: pers.inicio,
                 alquiler_id: pers.id,
             });
         }
+        // Si existe estado previo usamos los slots persistidos, si no inicializamos desde config
+        let slots_estado = slots_persistidos.unwrap_or_else(|| {
+            slots_config.iter().map(|&(slot_id, bici_id)| (slot_id, Some(bici_id))).collect()
+        });
 
         Self {
             estacion_id: cfg.estacion_id,
@@ -90,6 +98,7 @@ impl ActorCoordinador {
             cache_estaciones: HashMap::new(),
             consultas_pendientes: VecDeque::new(),
             devoluciones_pendientes: VecDeque::new(),
+            devoluciones_pendientes_lider: Vec::new(),
             pagos_online: false,
             rol_estacion: RolEstacion::Normal { lider_id: None },
             proximo_alquiler_id: cfg.estacion_id * ALQUILERES_POR_ESTACION,
@@ -111,6 +120,7 @@ impl ActorCoordinador {
             self.red_addr.do_send(MsgRed::Pagos(MsgPagos::Commit { alquiler_id }));
         }
         self.slots_estado.insert(estado.slot_id, None);
+        self.estado_local.guardar_slots(&self.slots_estado);
         let token_preauth = estado.token.clone().unwrap_or_default();
         let timestamp_inicio = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
         
@@ -195,7 +205,8 @@ impl ActorCoordinador {
                     .map(|(_, token, user_id, ts)| (info.station_id, token.clone(), *user_id, *ts))
             });
         let Some((estacion_id, token, user_id, timestamp_inicio)) = dueno else {
-            println!("DevolverBiciRemota: no se encontró dueño para bici {}", bici_id);
+            println!("DevolverBiciRemota: no se encontró dueño para bici {}, guardando pendiente", bici_id);
+            self.devoluciones_pendientes_lider.push(bici_id);
             return;
         };
         let monto = Self::calcular_monto_desde_timestamp(timestamp_inicio);

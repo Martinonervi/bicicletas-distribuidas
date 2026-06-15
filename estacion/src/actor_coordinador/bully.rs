@@ -85,6 +85,10 @@ impl Handler<IncomingBully> for ActorCoordinador {
             }
             BullyMsg::ActualizarEstado { info } => {
                 self.cache_estaciones.insert(info.station_id, info);
+                let pendientes = std::mem::take(&mut self.devoluciones_pendientes_lider);
+                for bici_id in pendientes {
+                    self.lider_cobrar_remota(bici_id);
+                }
             }
             BullyMsg::ConsultarDisponibilidad { estacion_id } => {
                 let RolEstacion::Lider = self.rol_estacion else { return };

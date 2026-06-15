@@ -77,6 +77,7 @@ pub async fn run_network_loop(
                                     print!("> Elija una opción: ");
                                     std::io::stdout().flush().unwrap();
                                 }
+                                RespEstacion::RolRes { .. } => {}
                             }
                         }
                         Err(_) => {

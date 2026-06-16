@@ -1,10 +1,10 @@
 use crate::AlquilerState;
 use crate::client::{Client, MsgApp, RespEstacion};
 use crate::config::{InfoEstacionCfg, distancia};
-use tipos::{BiciId, SlotId};
 use logger::Logger;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
+use tipos::{BiciId, SlotId};
 use tokio::sync::mpsc;
 
 /// Intenta conectarse a las estaciones en orden a partir del índice dado.

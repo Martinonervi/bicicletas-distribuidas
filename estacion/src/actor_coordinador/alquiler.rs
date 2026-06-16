@@ -109,8 +109,9 @@ impl Handler<PagosOk> for ActorCoordinador {
             return;
         }
         if let Some(estado) = self.alquileres_pendientes.remove(&msg.alquiler_id)
-                   && let Some(slot_addr) = self.slots.get(&estado.slot_id).cloned() {
-                            self.commit_2pc(msg.alquiler_id, estado, slot_addr);
+            && let Some(slot_addr) = self.slots.get(&estado.slot_id).cloned()
+        {
+            self.commit_2pc(msg.alquiler_id, estado, slot_addr);
         }
     }
 }
@@ -120,7 +121,8 @@ impl Handler<PagosRechazado> for ActorCoordinador {
     fn handle(&mut self, msg: PagosRechazado, _ctx: &mut Context<Self>) {
         if let Some(estado_commit) = self.alquileres_pendientes.remove(&msg.alquiler_id) {
             if estado_commit.slot_listo
-                           && let Some(slot_addr) = self.slots.get(&estado_commit.slot_id) {
+                && let Some(slot_addr) = self.slots.get(&estado_commit.slot_id)
+            {
                 slot_addr.do_send(AbortSlot);
             }
             estado_commit

@@ -1,10 +1,19 @@
-use crate::client::{Client, MsgApp, RespEstacion};
-use crate::config::{distancia, InfoEstacionCfg};
 use crate::AlquilerState;
-use std::sync::{Arc, Mutex};
+use crate::client::{Client, MsgApp, RespEstacion};
+use crate::config::{InfoEstacionCfg, distancia};
 use std::io::Write;
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
+/// Intenta conectarse a las estaciones en orden a partir del índice dado.
+///
+/// # Argumentos
+/// - `estaciones`: lista de estaciones candidatas, ya ordenadas por cercanía.
+/// - `idx`: índice de inicio; se avanza por cada estación que falla.
+///
+/// # Retorna
+/// - [`Client`]: cliente conectado a la primera estación disponible.
+/// - [`None`]: si ninguna estación respondió.
 pub async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Option<Client> {
     while *idx < estaciones.len() {
         let e = &estaciones[*idx];
@@ -15,7 +24,10 @@ pub async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Opti
                 return Some(c);
             }
             Err(_) => {
-                println!("Estación {} no disponible. Probando alternativa...", e.estacion_id);
+                println!(
+                    "Estación {} no disponible. Probando alternativa...",
+                    e.estacion_id
+                );
                 *idx += 1;
             }
         }
@@ -23,6 +35,16 @@ pub async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Opti
     None
 }
 
+/// Bucle principal de red de la app: envía comandos del usuario y procesa respuestas
+/// de la estación, reconectando ante caídas.
+///
+/// # Argumentos
+/// - `estaciones_ordenadas`: estaciones disponibles ordenadas por cercanía.
+/// - `current_idx`: índice de la estación a la que se está conectado.
+/// - `client`: cliente TCP activo.
+/// - `alquiler_activo`: estado compartido del alquiler en curso.
+/// - `ubicacion_actual`: ubicación compartida del usuario.
+/// - `rx_cmd`: canal por el que llegan los comandos de la interfaz.
 pub async fn run_network_loop(
     estaciones_ordenadas: Vec<InfoEstacionCfg>,
     mut current_idx: usize,

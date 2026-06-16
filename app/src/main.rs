@@ -1,17 +1,18 @@
 mod client;
 mod config;
-mod network;
-mod interface;
 mod constants;
+mod interface;
+mod network;
 
-use logger::Logger;
 use client::MsgApp;
 use config::{cargar_estaciones, cargar_n_mas_cercanas};
 use constants::CMD_CHANNEL_CAPACITY;
+use logger::Logger;
 
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
+/// Estado del alquiler activo del usuario: `Some(bici_id)` si hay uno en curso.
 pub type AlquilerState = Option<u32>;
 
 #[tokio::main]
@@ -21,9 +22,11 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     _log_global.info("Iniciando aplicación de alquiler de bicicletas...");
-    
+
     if args.len() < 4 {
-        _log_global.error("Uso incorrecto. Formato requerido: cargo run -- <user_id> <latitud> <longitud>");
+        _log_global.error(
+            "Uso incorrecto. Formato requerido: cargo run -- <user_id> <latitud> <longitud>",
+        );
         std::process::exit(1);
     }
 
@@ -41,10 +44,13 @@ async fn main() {
         _log_global.error("Error: <longitud> debe ser un número decimal válido.");
         std::process::exit(1);
     };
-    
+
     let estaciones = match cargar_estaciones() {
         Ok(e) => e,
-        Err(e) => { eprintln!("{}", e); std::process::exit(1); }
+        Err(e) => {
+            eprintln!("{}", e);
+            std::process::exit(1);
+        }
     };
     let n = estaciones.len();
     let estaciones_ordenadas = cargar_n_mas_cercanas(estaciones, (lat, lon), n);
@@ -71,7 +77,8 @@ async fn main() {
             alquiler_clone,
             ubicacion_clone,
             rx_cmd,
-        ).await;
+        )
+        .await;
     });
 
     let stdin_task = tokio::task::spawn_blocking(move || {

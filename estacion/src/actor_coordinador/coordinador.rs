@@ -13,30 +13,45 @@ use tipos::{
     TIMEOUT_ALQUILER_SECS, UserId,
 };
 
+/// Datos en memoria de un alquiler activo.
 pub(super) struct AlquilerInfo {
+    /// Token de preautorización de pagos, si se realizó online.
     pub(super) token: Option<String>,
     pub(super) user_id: UserId,
+    /// Instante local de inicio, usado para calcular el monto.
     pub(super) inicio: Instant,
+    /// Timestamp Unix de inicio, usado para persistencia y sincronización entre estaciones.
     pub(super) timestamp_inicio: u64,
+    /// Canal de respuesta al cliente, presente solo si el cliente aún está conectado.
     pub(super) resp_addr: Option<Addr<ConexionActor>>,
 }
 
+/// Rol actual de esta estación en el algoritmo Bully.
 pub(super) enum RolEstacion {
+    /// Esta estación es la líder actual.
     Lider,
+    /// Esta estación es seguidora.
     Normal { lider_id: Option<EstacionId> },
 }
 
+/// Estado en vuelo de un alquiler durante el protocolo 2PC.
 pub(super) struct EstadoCommit {
     pub(super) slot_id: SlotId,
     pub(super) bici_id: BiciId,
     pub(super) user_id: UserId,
+    /// El slot confirmó que está disponible.
     pub(super) slot_listo: bool,
+    /// Pagos confirmó la preautorización.
     pub(super) pagos_listo: bool,
+    /// Indica si se debe esperar respuesta de pagos.
     pub(super) pagos_pendiente: bool,
+    /// Token recibido de pagos al preautorizar.
     pub(super) token: Option<String>,
     pub(super) resp_addr: Addr<ConexionActor>,
 }
 
+/// Actor principal de la estación. Coordina alquileres, devoluciones,
+/// elección de líder (Bully) y persistencia del estado.
 pub struct ActorCoordinador {
     // identidad
     pub(super) estacion_id: EstacionId,
@@ -59,16 +74,25 @@ pub struct ActorCoordinador {
     // pendientes
     pub(super) consultas_pendientes: VecDeque<Addr<ConexionActor>>,
     pub(super) devoluciones_pendientes: VecDeque<BiciId>,
+    /// Bicis devueltas cross-station cuyo alquiler aún no llegó al caché del líder.
     pub(super) devoluciones_pendientes_lider: Vec<BiciId>,
     // Bully/lider
     pub(super) rol_estacion: RolEstacion,
     pub(super) en_eleccion: bool,
     pub(super) last_heartbeat: Instant,
-    //persistencia
+    /// Maneja la persistencia del estado en disco.
     pub estado_local: EstadoLocal,
 }
 
 impl ActorCoordinador {
+    /// Crea el coordinador a partir de la configuración, restaurando el estado persistido si existe.
+    ///
+    /// # Argumentos
+    /// - `cfg`: configuración de la estación.
+    /// - `red_addr`: dirección del actor de red.
+    ///
+    /// # Retorna
+    /// - [`ActorCoordinador`]: coordinador listo para iniciar.
     pub fn new(cfg: EstacionConfig, red_addr: Addr<ActorRed>) -> Self {
         let slots_config: Vec<(SlotId, BiciId)> =
             cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
@@ -128,6 +152,12 @@ impl ActorCoordinador {
         }
     }
 
+    /// Confirma un alquiler: marca el slot, persiste el estado y notifica al cliente.
+    ///
+    /// # Argumentos
+    /// - `alquiler_id`: identificador del alquiler a confirmar.
+    /// - `estado`: estado del commit con todos los datos del alquiler.
+    /// - `slot_addr`: dirección del slot a confirmar.
     #[allow(clippy::manual_unwrap_or_default)]
     pub(super) fn commit_2pc(
         &mut self,
@@ -180,6 +210,10 @@ impl ActorCoordinador {
         self.actualizar_estado();
     }
 
+    /// Construye el `InfoEstacion` con el estado actual de esta estación.
+    ///
+    /// # Retorna
+    /// - [`InfoEstacion`]: snapshot de bicis disponibles, slots libres y alquileres activos.
     pub(super) fn info_propia(&self) -> InfoEstacion {
         let bicis_disponibles: Vec<(SlotId, BiciId)> = self
             .slots_estado
@@ -213,11 +247,27 @@ impl ActorCoordinador {
         }
     }
 
+    /// Calcula el monto a cobrar según el tiempo transcurrido desde `inicio`.
+    ///
+    /// # Argumentos
+    /// - `inicio`: instante en que comenzó el alquiler.
+    ///
+    /// # Retorna
+    /// - [`f64`]: monto a cobrar según la tarifa por minuto.
     pub(super) fn calcular_monto(inicio: Instant) -> f64 {
         let minutos = inicio.elapsed().as_secs() / 60;
         (minutos as f64) * TARIFA_POR_MINUTO
     }
 
+    /// Calcula el monto a cobrar a partir de un timestamp Unix de inicio.
+    ///
+    /// Se usa para alquileres cross-station, donde solo se conoce el timestamp.
+    ///
+    /// # Argumentos
+    /// - `timestamp_inicio`: timestamp Unix en que comenzó el alquiler.
+    ///
+    /// # Retorna
+    /// - [`f64`]: monto a cobrar según la tarifa por minuto.
     fn calcular_monto_desde_timestamp(timestamp_inicio: u64) -> f64 {
         let ahora = match SystemTime::now().duration_since(UNIX_EPOCH) {
             Ok(d) => d.as_secs(),
@@ -227,6 +277,10 @@ impl ActorCoordinador {
         (minutos as f64) * TARIFA_POR_MINUTO
     }
 
+    /// Enruta una devolución cross-station según el rol actual de la estación.
+    ///
+    /// # Argumentos
+    /// - `bici_id`: bici devuelta que pertenece a otra estación.
     pub(super) fn procesar_devolucion_remota(&mut self, bici_id: BiciId) {
         match self.rol_estacion {
             RolEstacion::Lider => {
@@ -243,6 +297,12 @@ impl ActorCoordinador {
         }
     }
 
+    /// El líder busca el dueño de la bici en su caché y dispara el cobro.
+    ///
+    /// Si no encuentra al dueño, encola la bici en `devoluciones_pendientes_lider`.
+    ///
+    /// # Argumentos
+    /// - `bici_id`: bici devuelta cuyo alquiler hay que cerrar.
     pub(super) fn lider_cobrar_remota(&mut self, bici_id: BiciId) {
         let dueno = self.cache_estaciones.values().find_map(|info| {
             info.alquileres_activos
@@ -274,7 +334,8 @@ impl ActorCoordinador {
         if estacion_id == self.estacion_id {
             self.estado_local.eliminar_alquiler(bici_id);
             if let Some(alquiler) = self.alquileres_activos.remove(&bici_id)
-                && let Some(resp_addr) = alquiler.resp_addr {
+                && let Some(resp_addr) = alquiler.resp_addr
+            {
                 resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
             }
         } else {
@@ -282,6 +343,7 @@ impl ActorCoordinador {
         }
     }
 
+    /// Envía el estado actual al líder (o lo actualiza en caché si es el líder).
     pub(super) fn actualizar_estado(&mut self) {
         let info = self.info_propia();
         match self.rol_estacion {
@@ -299,11 +361,17 @@ impl ActorCoordinador {
 }
 
 impl ActorCoordinador {
+    /// Cancela un alquiler pendiente si el 2PC no se completó a tiempo.
+    ///
+    /// # Argumentos
+    /// - `alquiler_id`: identificador del alquiler que pudo haber expirado.
     pub(super) fn timeout_2pc(&mut self, alquiler_id: AlquilerId) {
         let Some(estado) = self.alquileres_pendientes.remove(&alquiler_id) else {
             return;
         };
-        if estado.slot_listo && let Some(slot_addr) = self.slots.get(&estado.slot_id) {
+        if estado.slot_listo
+            && let Some(slot_addr) = self.slots.get(&estado.slot_id)
+        {
             slot_addr.do_send(AbortSlot);
         }
         if let Some(token) = estado.token {
@@ -317,6 +385,11 @@ impl ActorCoordinador {
             }));
     }
 
+    /// Envía los mensajes `PrepareSlot` y `PreAutorizar` para iniciar el protocolo 2PC.
+    ///
+    /// # Argumentos
+    /// - `alquiler_id`: identificador del alquiler a iniciar.
+    /// - `estado`: estado del commit con los datos del alquiler.
     pub(super) fn iniciar_2pc(&self, alquiler_id: AlquilerId, estado: &EstadoCommit) {
         if let Some(slot_addr) = self.slots.get(&estado.slot_id) {
             slot_addr.do_send(PrepareSlot {
@@ -334,6 +407,8 @@ impl ActorCoordinador {
         }
     }
 
+    /// Detecta los alquileres que superaron el tiempo límite, cobra la penalidad
+    /// y los elimina del estado.
     fn monitorear_vencidos(&mut self) {
         let vencidos: Vec<BiciId> = self
             .alquileres_activos
@@ -363,6 +438,11 @@ impl ActorCoordinador {
         self.actualizar_estado();
     }
 
+    /// Tarea periódica de heartbeat: si es líder envía señales de vida; si es
+    /// seguidor y no recibió heartbeat reciente, inicia una elección.
+    ///
+    /// # Argumentos
+    /// - `ctx`: contexto del actor, usado para iniciar una elección si hace falta.
     fn tick_heartbeat(&mut self, ctx: &mut Context<Self>) {
         match self.rol_estacion {
             RolEstacion::Lider => {
@@ -408,6 +488,7 @@ impl Actor for ActorCoordinador {
     }
 }
 
+/// Mensaje de la app solicitando alquilar la bici del slot indicado.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct SolicitarAlquiler {
@@ -416,6 +497,7 @@ pub struct SolicitarAlquiler {
     pub resp_addr: Addr<ConexionActor>,
 }
 
+/// El slot confirmó que está disponible para el alquiler.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct SlotListo {
@@ -423,6 +505,7 @@ pub struct SlotListo {
     pub addr_slot: Addr<ActorSlot>,
 }
 
+/// El slot está ocupado y no puede participar en la transacción.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct SlotOcupado {
@@ -430,6 +513,7 @@ pub struct SlotOcupado {
     pub addr_slot: Addr<ActorSlot>,
 }
 
+/// Pagos confirmó la preautorización y devuelve el token.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct PagosOk {
@@ -437,12 +521,14 @@ pub struct PagosOk {
     pub token: String,
 }
 
+/// Pagos rechazó la preautorización.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct PagosRechazado {
     pub alquiler_id: AlquilerId,
 }
 
+/// Mensaje de la app solicitando devolver la bici en el slot indicado.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct DevolverBici {
@@ -451,6 +537,7 @@ pub struct DevolverBici {
     pub resp_addr: Addr<ConexionActor>,
 }
 
+/// Notifica que una bici fue detectada físicamente en un slot (cross-station o local).
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct BiciDetectada {
@@ -458,30 +545,36 @@ pub struct BiciDetectada {
     pub bici_id: BiciId,
 }
 
+/// Envuelve un mensaje del protocolo Bully recibido por la red.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct IncomingBully(pub BullyMsg);
 
+/// Solicitud de disponibilidad de estaciones cercanas.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct ConsultarDisponibilidad {
     pub resp_addr: Addr<ConexionActor>,
 }
 
+/// Consulta si esta estación es la líder actual.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct ConsultarRol {
     pub resp_addr: Addr<ConexionActor>,
 }
 
+/// Notifica que la estación volvió a estar online.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct EstacionOnline;
 
+/// Notifica que el servicio de pagos se conectó.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct PagosConectado;
 
+/// Notifica que el servicio de pagos se desconectó.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct PagosDesconectado;
@@ -565,6 +658,7 @@ impl Handler<PagosDesconectado> for ActorCoordinador {
     }
 }
 
+/// Activa o desactiva el modo offline de la estación.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct RedOffline(pub bool);

@@ -16,63 +16,77 @@ use tokio::net::TcpStream;
 use tokio::net::tcp::OwnedReadHalf;
 use tokio::sync::mpsc::Sender;
 
+/// Mensajes que la estación envía al servicio de pagos.
 #[derive(Serialize, Clone)]
 #[serde(tag = "tipo")]
 pub enum MsgPagos {
+    /// Solicita una preautorización (hold) al iniciar un alquiler.
     PreAutorizar {
         alquiler_id: u32,
         user_id: u32,
         monto: f64,
     },
-    Commit {
-        alquiler_id: u32,
-    },
+    /// Confirma una preautorización.
+    Commit { alquiler_id: u32 },
+    /// Cobra el monto real al devolver la bici.
     Cobrar {
         token: Option<String>,
         user_id: UserId,
         monto_real: f64,
     },
-    Revertir {
-        token: String,
-    },
+    /// Revierte una preautorización ante un aborto.
+    Revertir { token: String },
 }
 
+/// Respuestas que el servicio de pagos envía de vuelta a la estación.
 #[derive(Deserialize)]
 #[serde(tag = "tipo")]
 enum RespPagos {
+    /// La operación de pagos fue exitosa.
     Ok { token: String, alquiler_id: u32 },
+    /// La operación de pagos fue rechazada.
     Rechazado { alquiler_id: u32 },
 }
 
+/// Mensajes que el coordinador envía al actor de red para que los transmita.
 #[derive(Clone, Message)]
 #[rtype(result = "()")]
 pub enum MsgRed {
+    /// Mensaje dirigido al servicio de pagos.
     Pagos(MsgPagos),
+    /// Mensaje Bully dirigido a otra estación.
     EnviarBully { dest_addr: String, msg: BullyMsg },
 }
 
+/// Mensaje interno: la tarea de pagos se conectó y entrega su canal de envío.
 #[derive(Message)]
 #[rtype(result = "()")]
 struct PagosConectadoInterno {
     tx: Sender<MsgPagos>,
 }
 
+/// Mensaje interno: la tarea de pagos se desconectó.
 #[derive(Message)]
 #[rtype(result = "()")]
 struct PagosDesconectadoInterno;
 
+/// Activa (`true`) o desactiva (`false`) el modo offline de la estación.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct SetOffline(pub bool);
 
+/// Abre conexiones persistentes hacia las estaciones indicadas (usado por el líder).
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct EstablecerConexionesPersistentes(pub Vec<String>);
 
+/// Cierra todas las conexiones persistentes abiertas.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct CerrarConexionesPersistentes;
 
+/// Actor que maneja toda la comunicación de red de la estación:
+/// pagos, mensajes Bully y conexiones persistentes con el líder.
 pub struct ActorRed {
     pagos_addr: SocketAddr,
     puerto_bully: u16,
@@ -84,6 +98,15 @@ pub struct ActorRed {
 }
 
 impl ActorRed {
+    /// Crea el actor de red con la configuración de conexiones.
+    ///
+    /// # Argumentos
+    /// - `pagos_addr`: dirección del servicio de pagos.
+    /// - `puerto_bully`: puerto donde escuchar mensajes de otras estaciones.
+    /// - `coord_addr`: dirección del coordinador al que reenviar los mensajes recibidos.
+    ///
+    /// # Retorna
+    /// - [`ActorRed`]: actor de red listo para iniciar.
     pub fn new(
         pagos_addr: SocketAddr,
         puerto_bully: u16,
@@ -101,7 +124,12 @@ impl ActorRed {
     }
 }
 
-// acepta conexiones de las estaciones y le manda al coordinador los mensajes
+/// Acepta conexiones de otras estaciones y reenvía los mensajes Bully al coordinador.
+///
+/// # Argumentos
+/// - `puerto_bully`: puerto donde escuchar mensajes de otras estaciones.
+/// - `coord`: dirección del coordinador al que reenviar los mensajes.
+/// - `offline`: bandera compartida; si está activa, se descartan los mensajes entrantes.
 async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: Arc<AtomicBool>) {
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", puerto_bully)).await {
         Ok(listener) => listener,
@@ -133,7 +161,11 @@ async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: 
     }
 }
 
-//lee de pagos y se lo pasa al coordinador
+/// Lee las respuestas del servicio de pagos y las reenvía al coordinador.
+///
+/// # Argumentos
+/// - `reader`: mitad de lectura del socket con pagos.
+/// - `coord`: dirección del coordinador al que reenviar las respuestas.
 async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinador>) {
     let mut lines = BufReader::new(reader).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -149,6 +181,12 @@ async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinad
     }
 }
 
+/// Maneja una conexión activa con pagos: envía los mensajes encolados y lee respuestas.
+///
+/// # Argumentos
+/// - `stream`: socket TCP conectado a pagos.
+/// - `coord`: dirección del coordinador.
+/// - `red_self`: dirección del propio actor de red, para notificar conexión/desconexión.
 async fn manejar_conexion_pagos(
     stream: TcpStream,
     coord: Addr<ActorCoordinador>,
@@ -182,6 +220,12 @@ async fn manejar_conexion_pagos(
     red_self.do_send(PagosDesconectadoInterno);
 }
 
+/// Mantiene una conexión TCP persistente hacia otra estación y le envía los mensajes
+/// que llegan por el canal.
+///
+/// # Argumentos
+/// - `dest_addr`: dirección de la estación destino.
+/// - `rx`: canal por el que llegan los mensajes ya serializados a enviar.
 async fn tarea_conexion_persistente(
     dest_addr: String,
     mut rx: tokio::sync::mpsc::Receiver<String>,
@@ -200,6 +244,12 @@ async fn tarea_conexion_persistente(
     }
 }
 
+/// Intenta conectarse al servicio de pagos y maneja la conexión si tiene éxito.
+///
+/// # Argumentos
+/// - `pagos_addr`: dirección del servicio de pagos.
+/// - `coord`: dirección del coordinador.
+/// - `red_self`: dirección del propio actor de red.
 async fn conectar_pagos(
     pagos_addr: SocketAddr,
     coord: Addr<ActorCoordinador>,

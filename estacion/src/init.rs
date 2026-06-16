@@ -9,6 +9,12 @@ const CMD_OFFLINE: &str = "offline";
 const CMD_ONLINE: &str = "online";
 const CMD_BICI_DETECTADA: &str = "bici_detectada";
 
+/// Lee y parsea la configuración de la estación desde el archivo JSON indicado por argumento.
+///
+/// Termina el proceso con código 1 si falta el argumento o el archivo es inválido.
+///
+/// # Retorna
+/// - [`EstacionConfig`]: configuración cargada desde el archivo.
 pub fn cargar_config() -> EstacionConfig {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
@@ -31,6 +37,14 @@ pub fn cargar_config() -> EstacionConfig {
     }
 }
 
+/// Inicia los actores de la estación y comienza a escuchar conexiones de la app.
+///
+/// # Argumentos
+/// - `cfg`: configuración de la estación.
+///
+/// # Retorna
+/// - [`Addr<ActorCoordinador>`]: dirección del actor coordinador.
+/// - [`Addr<ActorRed>`]: dirección del actor de red.
 pub async fn levantar(cfg: EstacionConfig) -> (Addr<ActorCoordinador>, Addr<ActorRed>) {
     let pagos_addr = match cfg.pagos_addr.parse() {
         Ok(addr) => addr,
@@ -60,6 +74,13 @@ pub async fn levantar(cfg: EstacionConfig) -> (Addr<ActorCoordinador>, Addr<Acto
     (coord_addr, red_addr)
 }
 
+/// Escucha comandos por stdin para controlar la estación en tiempo de ejecución.
+///
+/// Comandos soportados: `offline`, `online`, `bici_detectada <slot_id> <bici_id>`.
+///
+/// # Argumentos
+/// - `coord`: dirección del coordinador al que reenviar comandos.
+/// - `red`: dirección de la red para cambiar el estado online/offline.
 pub async fn escuchar_stdin(coord: Addr<ActorCoordinador>, red: Addr<ActorRed>) {
     println!("Comandos disponibles:");
     println!("  {}", CMD_OFFLINE);
@@ -83,6 +104,12 @@ pub async fn escuchar_stdin(coord: Addr<ActorCoordinador>, red: Addr<ActorRed>) 
         }
     }
 }
+
+/// Acepta conexiones TCP de la app y crea un `ConexionActor` por cada una.
+///
+/// # Argumentos
+/// - `coord`: dirección del coordinador al que reenviar los mensajes.
+/// - `puerto_app`: puerto donde escuchar conexiones de la app.
 async fn escuchar_app(coord: Addr<ActorCoordinador>, puerto_app: u16) {
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", puerto_app)).await {
         Ok(l) => l,

@@ -5,10 +5,13 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::mpsc::{Receiver, Sender};
 
+/// Pide al actor de conexión que envíe una respuesta al cliente.
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct EnviarRespuesta(pub RespEstacion);
 
+/// Actor que representa una conexión TCP con un cliente (la app).
+/// Lee los mensajes entrantes y los reenvía al coordinador.
 pub struct ConexionActor {
     reader: Option<OwnedReadHalf>,
     writer: Option<OwnedWriteHalf>,
@@ -17,6 +20,15 @@ pub struct ConexionActor {
 }
 
 impl ConexionActor {
+    /// Crea un actor de conexión a partir de las mitades de un socket TCP.
+    ///
+    /// # Argumentos
+    /// - `reader`: mitad de lectura del socket.
+    /// - `writer`: mitad de escritura del socket.
+    /// - `coord_addr`: dirección del coordinador al que reenviar los mensajes.
+    ///
+    /// # Retorna
+    /// - [`ConexionActor`]: actor listo para iniciar.
     pub fn new(
         reader: OwnedReadHalf,
         writer: OwnedWriteHalf,
@@ -31,6 +43,11 @@ impl ConexionActor {
     }
 }
 
+/// Escribe en el socket del cliente los mensajes que llegan por el canal.
+///
+/// # Argumentos
+/// - `writer`: mitad de escritura del socket con el cliente.
+/// - `receiver`: canal por el que llegan los mensajes ya serializados.
 async fn tarea_escritura(mut writer: OwnedWriteHalf, mut receiver: Receiver<String>) {
     while let Some(msg) = receiver.recv().await {
         if writer
@@ -43,6 +60,12 @@ async fn tarea_escritura(mut writer: OwnedWriteHalf, mut receiver: Receiver<Stri
     }
 }
 
+/// Lee los mensajes del cliente, los deserializa y los reenvía al coordinador.
+///
+/// # Argumentos
+/// - `reader`: mitad de lectura del socket con el cliente.
+/// - `coord`: dirección del coordinador al que reenviar los mensajes.
+/// - `self_addr`: dirección de este actor de conexión, para que el coordinador responda.
 async fn tarea_lectura(
     reader: OwnedReadHalf,
     coord: Addr<ActorCoordinador>,

@@ -1,19 +1,19 @@
 use std::fs::File;
 use std::path::Path;
 use std::sync::Once;
-use tracing::Level;
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::prelude::*;
 
-// Es para que se ejecute solo una vez
 static INIT: Once = Once::new();
 
+/// Logger global de la aplicación basado en `tracing`.
 pub struct Logger {
     verbose: bool,
     quiet: bool,
 }
 
 impl Logger {
+    /// Vacía los archivos de log indicados al inicio de la sesión.
     pub fn clear_session_logs<P: AsRef<Path>>(files: &[P]) {
         for path in files {
             if let Ok(file) = File::create(path) {
@@ -22,6 +22,8 @@ impl Logger {
         }
     }
 
+    /// Inicializa el logger con salida a archivo y stdout.
+    /// Solo tiene efecto la primera vez que se llama (usa `Once` internamente).
     pub fn new(log_file: &str, verbose: bool, quiet: bool) -> Self {
         INIT.call_once(|| {
             let file = File::options()
@@ -57,28 +59,29 @@ impl Logger {
                 .init();
         });
 
-        Logger {
-            verbose,
-            quiet,
-        }
+        Logger { verbose, quiet }
     }
 
+    /// Emite un mensaje de nivel DEBUG (solo si `verbose` está activo).
     pub fn debug(&self, message: &str) {
         if self.verbose && !self.quiet {
             tracing::debug!("{}", message);
         }
     }
 
+    /// Emite un mensaje de nivel INFO.
     pub fn info(&self, message: &str) {
         if !self.quiet {
             tracing::info!("{}", message);
         }
     }
 
+    /// Emite un mensaje de nivel WARN.
     pub fn warning(&self, message: &str) {
         tracing::warn!("{}", message);
     }
 
+    /// Emite un mensaje de nivel ERROR.
     pub fn error(&self, message: &str) {
         tracing::error!("{}", message);
     }

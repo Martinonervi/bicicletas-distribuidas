@@ -1,10 +1,14 @@
-use crate::client::MsgApp;
 use crate::AlquilerState;
+use crate::client::MsgApp;
 use crate::constants::INTERFACE_WAIT_DURATION;
-use std::sync::{Arc, Mutex};
 use std::io::Write;
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
+/// Lee una línea de stdin y la devuelve sin espacios en los extremos.
+///
+/// # Retorna
+/// - [`String`]: la línea leída, o una cadena vacía si falla la lectura.
 fn leer_linea() -> String {
     let mut input = String::new();
     match std::io::stdin().read_line(&mut input) {
@@ -13,6 +17,13 @@ fn leer_linea() -> String {
     }
 }
 
+/// Bucle de la interfaz de consola: muestra el menú y envía los comandos del usuario.
+///
+/// # Argumentos
+/// - `user_id`: identificador del usuario de esta sesión.
+/// - `alquiler_activo`: estado compartido del alquiler en curso.
+/// - `ubicacion_actual`: ubicación compartida del usuario.
+/// - `tx_cmd`: canal por el que se envían los comandos a la tarea de red.
 pub fn run_interface_loop(
     user_id: u32,
     alquiler_activo: Arc<Mutex<AlquilerState>>,
@@ -49,8 +60,12 @@ pub fn run_interface_loop(
                     Ok(mut g) => *g = (lat_c, lon_c),
                     Err(_) => continue,
                 }
-                let msg = MsgApp::ConsultarDisponibilidad { ubicacion: (lat_c, lon_c) };
-                if tx_cmd.blocking_send(msg).is_err() { break; }
+                let msg = MsgApp::ConsultarDisponibilidad {
+                    ubicacion: (lat_c, lon_c),
+                };
+                if tx_cmd.blocking_send(msg).is_err() {
+                    break;
+                }
 
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
@@ -72,7 +87,9 @@ pub fn run_interface_loop(
                 };
 
                 let msg = MsgApp::SolicitarAlquiler { user_id, slot_id };
-                if tx_cmd.blocking_send(msg).is_err() { break; }
+                if tx_cmd.blocking_send(msg).is_err() {
+                    break;
+                }
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
             "3" => {
@@ -97,8 +114,14 @@ pub fn run_interface_loop(
                     };
                     if let Some(bici_id) = *locked {
                         drop(locked);
-                        let msg = MsgApp::DevolverBici { user_id, bici_id, slot_id };
-                        if tx_cmd.blocking_send(msg).is_err() { break; }
+                        let msg = MsgApp::DevolverBici {
+                            user_id,
+                            bici_id,
+                            slot_id,
+                        };
+                        if tx_cmd.blocking_send(msg).is_err() {
+                            break;
+                        }
                     }
                 } else {
                     println!("No registrás ningún alquiler activo en la app.");

@@ -61,14 +61,7 @@ impl Logger {
 
         Logger { verbose, quiet }
     }
-
-    /// Emite un mensaje de nivel DEBUG (solo si `verbose` está activo).
-    pub fn debug(&self, message: &str) {
-        if self.verbose && !self.quiet {
-            tracing::debug!("{}", message);
-        }
-    }
-
+    
     /// Emite un mensaje de nivel INFO.
     pub fn info(&self, message: &str) {
         if !self.quiet {
@@ -83,6 +76,18 @@ impl Logger {
 
     /// Emite un mensaje de nivel ERROR.
     pub fn error(&self, message: &str) {
+        tracing::error!("{}", message);
+    }
+
+    /// Emite un mensaje de nivel WARN una linea debajo.
+    pub fn warning_ln(&self, message: &str) {
+        print!("\n");
+        tracing::warn!("{}", message);
+    }
+
+    /// Emite un mensaje de nivel ERROR una linea debajo.
+    pub fn error_ln(&self, message: &str) {
+        print!("\n");
         tracing::error!("{}", message);
     }
 }

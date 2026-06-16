@@ -1,9 +1,11 @@
+use std::sync::Arc;
 use crate::actor_pagos::{ActorPagos, Cobrar, Commit, PreAutorizar, Revertir};
 use actix::Actor;
 use serde::Deserialize;
 use tipos::*;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
+use logger::Logger;
 
 /// Mensajes del protocolo de pagos recibidos por TCP desde la estación.
 #[derive(Deserialize, Debug)]
@@ -33,29 +35,31 @@ enum MensajeTCP {
 ///
 /// # Argumentos
 /// - `addr`: dirección `host:puerto` donde escuchar (ej. `"127.0.0.1:8081"`).
-pub async fn run(addr: &str) {
+/// - 'log_global': logger global en pagos.
+pub async fn run(addr: &str, log_global: Arc<Logger>) {
     let actor = ActorPagos::new().start();
     let listener = match TcpListener::bind(addr).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("Error al escuchar en {}: {}", addr, e);
+            log_global.error(&format!("Error al escuchar en {}: {}", addr, e));
             return;
         }
     };
-    println!("Pagos escuchando en {}", addr);
+    log_global.info(&format!("Pagos escuchando en {}", addr));
 
     loop {
         let (socket, peer) = match listener.accept().await {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("Error aceptando conexión: {}", e);
+                log_global.error(&format!("Error aceptando conexión: {}", e));
                 continue;
             }
         };
-        println!("Conexión de {:?}", peer);
+        log_global.info(&format!("Conexión de {:?}", peer));
         let actor = actor.clone();
+        let log_global_clone = log_global.clone();
         actix::spawn(async move {
-            handle_conexion(socket, actor).await;
+            handle_conexion(socket, actor, log_global_clone).await;
         });
     }
 }
@@ -65,7 +69,8 @@ pub async fn run(addr: &str) {
 /// # Argumentos
 /// - `socket`: conexión TCP con la estación.
 /// - `actor`: dirección del actor de pagos que procesa cada mensaje.
-async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<ActorPagos>) {
+/// - 'log_global': logger global en pagos.
+async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<ActorPagos>, log_global: Arc<Logger>) {
     let (reader, mut writer) = tokio::io::split(socket);
     let mut lineas = BufReader::new(reader).lines();
 
@@ -73,7 +78,7 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
         let mensaje: MensajeTCP = match serde_json::from_str(&linea) {
             Ok(m) => m,
             Err(e) => {
-                eprintln!("Error deserializando: {}", e);
+                log_global.error(&format!("Error deserializando: {}", e));
                 continue;
             }
         };
@@ -135,15 +140,17 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
             }
         };
     }
-    println!("Conexión cerrada");
+    log_global.warning("Conexión cerrada");
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::run;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpStream;
     use tokio::time::{timeout, Duration};
+    use logger::Logger;
 
     const PORT_FLUJO_COMPLETO: u16 = 9101;
     const PORT_DOBLE_PREAUTH: u16 = 9102;
@@ -152,9 +159,12 @@ mod tests {
     const PORT_REVERTIR: u16 = 9105;
 
     async fn levantar_servidor(port: u16) {
+        Logger::clear_session_logs(&["pagos.log"]);
+        let log_global = Arc::new(Logger::new("pagos.log", true, false));
         let addr = format!("127.0.0.1:{}", port);
+
         actix::spawn(async move {
-            run(&addr).await;
+            run(&addr, log_global).await;
         });
         for _ in 0..20 {
             if TcpStream::connect(format!("127.0.0.1:{}", port))

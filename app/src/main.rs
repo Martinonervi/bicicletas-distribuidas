@@ -18,37 +18,37 @@ pub type AlquilerState = Option<u32>;
 #[tokio::main]
 async fn main() {
     Logger::clear_session_logs(&["app.log"]);
-    let _log_global = Logger::new("app.log", true, false);
+    let log_global = Arc::new(Logger::new("app.log", true, false));
     let args: Vec<String> = std::env::args().collect();
 
-    _log_global.info("Iniciando aplicación de alquiler de bicicletas...");
+    log_global.info("Iniciando aplicación de alquiler de bicicletas...");
 
     if args.len() < 4 {
-        _log_global.error(
+        log_global.error(
             "Uso incorrecto. Formato requerido: cargo run -- <user_id> <latitud> <longitud>",
         );
         std::process::exit(1);
     }
 
     let Ok(user_id) = args[1].parse::<u32>() else {
-        _log_global.error("Error: <user_id> debe ser un número entero positivo.");
+        log_global.error("Error: <user_id> debe ser un número entero positivo.");
         std::process::exit(1);
     };
 
     let Ok(lat) = args[2].parse::<f64>() else {
-        _log_global.error("Error: <latitud> debe ser un número decimal válido.");
+        log_global.error("Error: <latitud> debe ser un número decimal válido.");
         std::process::exit(1);
     };
 
     let Ok(lon) = args[3].parse::<f64>() else {
-        _log_global.error("Error: <longitud> debe ser un número decimal válido.");
+        log_global.error("Error: <longitud> debe ser un número decimal válido.");
         std::process::exit(1);
     };
 
     let estaciones = match cargar_estaciones() {
         Ok(e) => e,
         Err(e) => {
-            eprintln!("{}", e);
+            log_global.error(&format!("{}", e));
             std::process::exit(1);
         }
     };
@@ -56,8 +56,8 @@ async fn main() {
     let estaciones_ordenadas = cargar_n_mas_cercanas(estaciones, (lat, lon), n);
 
     let mut current_idx = 0;
-    let Some(client) = network::reconectar(&estaciones_ordenadas, &mut current_idx).await else {
-        _log_global.error("Error crítico: No hay estaciones disponibles en la red. Saliendo...");
+    let Some(client) = network::reconectar(&estaciones_ordenadas, &mut current_idx, log_global.clone()).await else {
+        log_global.error("Error crítico: No hay estaciones disponibles en la red. Saliendo...");
         std::process::exit(1);
     };
 
@@ -68,6 +68,7 @@ async fn main() {
 
     let alquiler_clone = alquiler_activo.clone();
     let ubicacion_clone = ubicacion_actual.clone();
+    let log_global_nw = log_global.clone();
 
     tokio::spawn(async move {
         network::run_network_loop(
@@ -77,12 +78,15 @@ async fn main() {
             alquiler_clone,
             ubicacion_clone,
             rx_cmd,
+            log_global_nw
         )
         .await;
     });
 
+    let log_global_in = log_global.clone();
+    
     let stdin_task = tokio::task::spawn_blocking(move || {
-        interface::run_interface_loop(user_id, alquiler_activo, ubicacion_actual, tx_cmd);
+        interface::run_interface_loop(user_id, alquiler_activo, ubicacion_actual, tx_cmd, log_global_in);
     });
 
     let _ = stdin_task.await;

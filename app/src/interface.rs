@@ -4,6 +4,7 @@ use crate::constants::INTERFACE_WAIT_DURATION;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
+use logger::Logger;
 
 /// Lee una línea de stdin y la devuelve sin espacios en los extremos.
 ///
@@ -24,11 +25,13 @@ fn leer_linea() -> String {
 /// - `alquiler_activo`: estado compartido del alquiler en curso.
 /// - `ubicacion_actual`: ubicación compartida del usuario.
 /// - `tx_cmd`: canal por el que se envían los comandos a la tarea de red.
+/// - 'log_global': logger global en app.
 pub fn run_interface_loop(
     user_id: u32,
     alquiler_activo: Arc<Mutex<AlquilerState>>,
     ubicacion_actual: Arc<Mutex<(f64, f64)>>,
     tx_cmd: mpsc::Sender<MsgApp>,
+    log_global: Arc<Logger>
 ) {
     loop {
         println!("\nMenú Principal:");
@@ -44,7 +47,7 @@ pub fn run_interface_loop(
                 let _ = std::io::stdout().flush();
                 let lat_str = leer_linea();
                 let Ok(lat_c) = lat_str.parse::<f64>() else {
-                    println!("Error: Latitud inválida.");
+                    log_global.error_ln("Error: Latitud inválida.");
                     continue;
                 };
 
@@ -52,7 +55,7 @@ pub fn run_interface_loop(
                 let _ = std::io::stdout().flush();
                 let lon_str = leer_linea();
                 let Ok(lon_c) = lon_str.parse::<f64>() else {
-                    println!("Error: Longitud inválida.");
+                    log_global.error_ln("Error: Longitud inválida.");
                     continue;
                 };
 
@@ -82,7 +85,7 @@ pub fn run_interface_loop(
                 let _ = std::io::stdout().flush();
                 let slot_str = leer_linea();
                 let Ok(slot_id) = slot_str.parse::<u32>() else {
-                    println!("Error: ID de slot inválido.");
+                    log_global.error_ln("Error: ID de slot inválido.");
                     continue;
                 };
 
@@ -104,7 +107,7 @@ pub fn run_interface_loop(
 
                     let slot_str = leer_linea();
                     let Ok(slot_id) = slot_str.parse::<u32>() else {
-                        println!("Error: ID de slot inválido.");
+                        log_global.error_ln("Error: ID de slot inválido.");
                         continue;
                     };
 
@@ -128,7 +131,7 @@ pub fn run_interface_loop(
                 }
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
-            _ => println!("Selección inválida, intente de nuevo."),
+            _ => log_global.error_ln("Selección inválida, intente de nuevo."),
         }
     }
 }

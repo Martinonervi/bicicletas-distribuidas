@@ -4,30 +4,32 @@ use crate::config::{InfoEstacionCfg, distancia};
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
+use logger::Logger;
 
 /// Intenta conectarse a las estaciones en orden a partir del índice dado.
 ///
 /// # Argumentos
 /// - `estaciones`: lista de estaciones candidatas, ya ordenadas por cercanía.
 /// - `idx`: índice de inicio; se avanza por cada estación que falla.
+/// - 'log_global': logger global en app.
 ///
 /// # Retorna
 /// - [`Client`]: cliente conectado a la primera estación disponible.
 /// - [`None`]: si ninguna estación respondió.
-pub async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Option<Client> {
+pub async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize, log_global: Arc<Logger>) -> Option<Client> {
     while *idx < estaciones.len() {
         let e = &estaciones[*idx];
-        println!("Conectando a estación {} en {}...", e.estacion_id, e.addr);
+        log_global.info(&format!("Conectando a estación {} en {}...", e.estacion_id, e.addr));
         match Client::conectar(e.addr).await {
             Ok(c) => {
-                println!("Conectado exitosamente a la estación {}.", e.estacion_id);
+                log_global.info(&format!("Conectado exitosamente a la estación {}.", e.estacion_id));
                 return Some(c);
             }
             Err(_) => {
-                println!(
+                log_global.error(&format!(
                     "Estación {} no disponible. Probando alternativa...",
                     e.estacion_id
-                );
+                ));
                 *idx += 1;
             }
         }
@@ -45,6 +47,7 @@ pub async fn reconectar(estaciones: &[InfoEstacionCfg], idx: &mut usize) -> Opti
 /// - `alquiler_activo`: estado compartido del alquiler en curso.
 /// - `ubicacion_actual`: ubicación compartida del usuario.
 /// - `rx_cmd`: canal por el que llegan los comandos de la interfaz.
+/// - 'log_global': logger global en app.
 pub async fn run_network_loop(
     estaciones_ordenadas: Vec<InfoEstacionCfg>,
     mut current_idx: usize,
@@ -52,6 +55,7 @@ pub async fn run_network_loop(
     alquiler_activo: Arc<Mutex<AlquilerState>>,
     ubicacion_actual: Arc<Mutex<(f64, f64)>>,
     mut rx_cmd: mpsc::Receiver<MsgApp>,
+    log_global: Arc<Logger>
 ) {
     loop {
         loop {
@@ -66,12 +70,8 @@ pub async fn run_network_loop(
                                         Err(_) => continue,
                                     };
                                     estaciones.sort_by(|a, b| {
-                                        match distancia(a.ubicacion, ub)
-                                            .partial_cmp(&distancia(b.ubicacion, ub))
-                                        {
-                                            Some(ord) => ord,
-                                            None => std::cmp::Ordering::Equal,
-                                        }
+                                        distancia(a.ubicacion, ub)
+                                            .partial_cmp(&distancia(b.ubicacion, ub)).unwrap_or_else(|| std::cmp::Ordering::Equal)
                                     });
                                     println!("\n--- DISPONIBILIDAD DE ESTACIONES ---");
                                     for e in &estaciones {
@@ -89,7 +89,7 @@ pub async fn run_network_loop(
                                     let _ = std::io::stdout().flush();
                                 }
                                 RespEstacion::AlquilerOk { bici_id, .. } => {
-                                    println!("\nAlquiler confirmado. Bici: {}", bici_id);
+                                    println!("Alquiler confirmado. Bici: {}", bici_id);
                                     if let Ok(mut guard) = alquiler_activo.lock() {
                                         *guard = Some(bici_id);
                                     }
@@ -97,12 +97,12 @@ pub async fn run_network_loop(
                                     let _ = std::io::stdout().flush();
                                 }
                                 RespEstacion::AlquilerError { motivo } => {
-                                    println!("\nError de Alquiler: {}", motivo);
-                                    print!("> Elija una opción: ");
+                                    log_global.error_ln(&format!("Error de Alquiler: {}", motivo));
+                                    print!("\n> Elija una opción: ");
                                     let _ = std::io::stdout().flush();
                                 }
                                 RespEstacion::DevolucionOk { monto } => {
-                                    println!("\nDevolución procesada. Monto debitado: ${:.2}", monto);
+                                    println!("Devolución procesada. Monto debitado: ${:.2}", monto);
                                     if let Ok(mut guard) = alquiler_activo.lock() {
                                         *guard = None;
                                     }
@@ -113,7 +113,7 @@ pub async fn run_network_loop(
                             }
                         }
                         Err(_) => {
-                            println!("\nConexión perdida con el nodo. Buscando fallback/reconexión...");
+                            log_global.warning_ln("Conexión perdida con el nodo. Buscando fallback/reconexión...");
                             current_idx += 1;
                             break;
                         }
@@ -122,7 +122,7 @@ pub async fn run_network_loop(
                 cmd_opt = rx_cmd.recv() => {
                     if let Some(cmd) = cmd_opt {
                         if client.enviar(&cmd).await.is_err() {
-                            println!("\nError al transmitir comando de red. Reconectando...");
+                             log_global.error("Error al transmitir comando de red. Reconectando...");
                             current_idx += 1;
                             break;
                         }
@@ -133,8 +133,8 @@ pub async fn run_network_loop(
             }
         }
 
-        let Some(next_client) = reconectar(&estaciones_ordenadas, &mut current_idx).await else {
-            println!("\nError crítico: No hay estaciones disponibles en la red. Saliendo...");
+        let Some(next_client) = reconectar(&estaciones_ordenadas, &mut current_idx, log_global.clone()).await else {
+            log_global.error_ln("Error crítico: No hay estaciones disponibles en la red. Saliendo...");
             std::process::exit(1);
         };
         client = next_client;

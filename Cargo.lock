@@ -126,6 +126,7 @@ name = "estacion"
 version = "0.1.0"
 dependencies = [
  "actix",
+ "logger",
  "pagos",
  "serde",
  "serde_json",
@@ -249,6 +250,7 @@ name = "pagos"
 version = "0.1.0"
 dependencies = [
  "actix",
+ "logger",
  "serde",
  "serde_json",
  "tipos",

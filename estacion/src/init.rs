@@ -1,9 +1,11 @@
+use std::sync::Arc;
 use crate::actor_conexion::ConexionActor;
 use crate::actor_coordinador::{ActorCoordinador, BiciDetectada};
 use crate::actor_red::{ActorRed, SetOffline};
 use crate::config::EstacionConfig;
 use actix::{Actor, Addr, AsyncContext};
 use tokio::io::{AsyncBufReadExt, BufReader};
+use logger::Logger;
 
 const CMD_OFFLINE: &str = "offline";
 const CMD_ONLINE: &str = "online";
@@ -16,22 +18,25 @@ const CMD_BICI_DETECTADA: &str = "bici_detectada";
 /// # Retorna
 /// - [`EstacionConfig`]: configuración cargada desde el archivo.
 pub fn cargar_config() -> EstacionConfig {
+    Logger::clear_session_logs(&["estacion.log"]);
+    let log_global = Logger::new("estacion.log", true, false);
+
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
-        eprintln!("Uso: cargo run -- <config.json>");
+        log_global.error("Uso: cargo run -- <config.json>");
         std::process::exit(1);
     }
     let contenido = match std::fs::read_to_string(&args[1]) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Error leyendo config: {}", e);
+            log_global.error(&format!("Error leyendo config: {}", e));
             std::process::exit(1);
         }
     };
     match serde_json::from_str(&contenido) {
         Ok(cfg) => cfg,
         Err(e) => {
-            eprintln!("Error parseando config: {}", e);
+            log_global.error(&format!("Error parseando config: {}", e));
             std::process::exit(1);
         }
     }

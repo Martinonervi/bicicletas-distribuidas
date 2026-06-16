@@ -1,11 +1,11 @@
-use std::sync::Arc;
 use crate::actor_conexion::ConexionActor;
 use crate::actor_coordinador::{ActorCoordinador, BiciDetectada};
 use crate::actor_red::{ActorRed, SetOffline};
 use crate::config::EstacionConfig;
 use actix::{Actor, Addr, AsyncContext};
-use tokio::io::{AsyncBufReadExt, BufReader};
 use logger::Logger;
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, BufReader};
 
 const CMD_OFFLINE: &str = "offline";
 const CMD_ONLINE: &str = "online";
@@ -18,7 +18,6 @@ const CMD_BICI_DETECTADA: &str = "bici_detectada";
 /// # Retorna
 /// - [`EstacionConfig`]: configuración cargada desde el archivo.
 pub fn cargar_config() -> (EstacionConfig, bool) {
-
     let args: Vec<String> = std::env::args().collect();
     let quiet = args.contains(&"-q".to_string());
 
@@ -36,7 +35,7 @@ pub fn cargar_config() -> (EstacionConfig, bool) {
         }
     };
     match serde_json::from_str(&contenido) {
-        Ok(cfg) => (cfg, quiet) ,
+        Ok(cfg) => (cfg, quiet),
         Err(e) => {
             log_global.error(&format!("Error parseando config: {}", e));
             std::process::exit(1);
@@ -52,7 +51,10 @@ pub fn cargar_config() -> (EstacionConfig, bool) {
 /// # Retorna
 /// - [`Addr<ActorCoordinador>`]: dirección del actor coordinador.
 /// - [`Addr<ActorRed>`]: dirección del actor de red.
-pub async fn levantar(cfg: EstacionConfig, quiet: bool) -> (Addr<ActorCoordinador>, Addr<ActorRed>) {
+pub async fn levantar(
+    cfg: EstacionConfig,
+    quiet: bool,
+) -> (Addr<ActorCoordinador>, Addr<ActorRed>) {
     let log_global = Arc::new(Logger::new("estacion.log", quiet));
 
     let pagos_addr = match cfg.pagos_addr.parse() {

@@ -1,10 +1,10 @@
+use logger::Logger;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
-use logger::Logger;
 use tipos::{AlquilerId, BiciId, SlotId, UserId};
 
 /// Resultado de leer el estado: alquileres activos y, opcionalmente, estado de slots.
@@ -90,7 +90,10 @@ impl EstadoLocal {
             .open(&self.path)
             .and_then(|mut f| f.write_all(json.as_bytes()));
         if let Err(e) = result {
-            self.log_global.error(&format!("Error escribiendo estado en {:?}: {}", self.path, e));
+            self.log_global.error(&format!(
+                "Error escribiendo estado en {:?}: {}",
+                self.path, e
+            ));
         }
     }
 

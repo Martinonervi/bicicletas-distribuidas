@@ -164,23 +164,20 @@ impl Handler<Cobrar> for ActorPagos {
 
     fn handle(&mut self, msg: Cobrar, _ctx: &mut Context<Self>) -> Self::Result {
         let Some(token) = msg.token else {
-            println!("Pago offline de User {} con monto: ${:.2}", msg.user_id, msg.monto_real);
+            println!(
+                "Pago offline de User {} con monto: ${:.2}",
+                msg.user_id, msg.monto_real
+            );
             return MessageResult(PagosResp::Ok {
                 token: String::new(),
                 alquiler_id: 0,
             });
         };
-        match self.autorizaciones.get(&token) {
-            Some(_) => {
-                let auth = self
-                    .autorizaciones
-                    .remove(&token)
-                    .expect("token existia en get");
-                MessageResult(PagosResp::Ok {
-                    token,
-                    alquiler_id: auth.alquiler_id,
-                })
-            }
+        match self.autorizaciones.remove(&token) {
+            Some(auth) => MessageResult(PagosResp::Ok {
+                token,
+                alquiler_id: auth.alquiler_id,
+            }),
             None => MessageResult(PagosResp::Rechazado {
                 motivo: "token no encontrado".to_string(),
                 alquiler_id: 0,

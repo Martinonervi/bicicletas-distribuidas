@@ -1,11 +1,11 @@
-use std::sync::Arc;
 use crate::actor_pagos::{ActorPagos, Cobrar, Commit, PreAutorizar, Revertir};
 use actix::Actor;
+use logger::Logger;
 use serde::Deserialize;
+use std::sync::Arc;
 use tipos::*;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
-use logger::Logger;
 
 /// Mensajes del protocolo de pagos recibidos por TCP desde la estación.
 #[derive(Deserialize, Debug)]
@@ -70,7 +70,11 @@ pub async fn run(addr: &str, log_global: Arc<Logger>) {
 /// - `socket`: conexión TCP con la estación.
 /// - `actor`: dirección del actor de pagos que procesa cada mensaje.
 /// - 'log_global': logger global en pagos.
-async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<ActorPagos>, log_global: Arc<Logger>) {
+async fn handle_conexion(
+    socket: tokio::net::TcpStream,
+    actor: actix::Addr<ActorPagos>,
+    log_global: Arc<Logger>,
+) {
     let (reader, mut writer) = tokio::io::split(socket);
     let mut lineas = BufReader::new(reader).lines();
 
@@ -146,12 +150,12 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use super::run;
+    use logger::Logger;
+    use std::sync::Arc;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpStream;
     use tokio::time::{timeout, Duration};
-    use logger::Logger;
 
     const PORT_FLUJO_COMPLETO: u16 = 9101;
     const PORT_DOBLE_PREAUTH: u16 = 9102;

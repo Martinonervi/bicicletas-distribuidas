@@ -57,7 +57,7 @@ async fn reeleccion_cuando_lider_cae() {
     .await;
     let red_113 = {
         let cfg = config_test(113, 18108, 19115, 19215, vec![peer(112, 19214)]);
-        let (_, red) = levantar(cfg).await;
+        let (_, red) = levantar(cfg, true).await;
         esperar_puerto(19115).await;
         red
     };
@@ -106,7 +106,7 @@ async fn reeleccion_gana_segundo_mayor() {
             19222,
             vec![peer(120, 19220), peer(121, 19221)],
         );
-        let (_, red) = levantar(cfg).await;
+        let (_, red) = levantar(cfg, true).await;
         esperar_puerto(19122).await;
         red
     };
@@ -141,7 +141,7 @@ async fn lider_vuelve_retoma_liderazgo() {
     .await;
     let red_131 = {
         let cfg = config_test(131, 18130, 19131, 19231, vec![peer(130, 19230)]);
-        let (_, red) = levantar(cfg).await;
+        let (_, red) = levantar(cfg, true).await;
         esperar_puerto(19131).await;
         red
     };
@@ -183,7 +183,7 @@ async fn reeleccion_con_alquiler_activo() {
     .await;
     let red_162 = {
         let cfg = config_test(162, 18161, 19162, 19262, vec![peer(161, 19261)]);
-        let (_, red) = levantar(cfg).await;
+        let (_, red) = levantar(cfg, true).await;
         esperar_puerto(19162).await;
         red
     };

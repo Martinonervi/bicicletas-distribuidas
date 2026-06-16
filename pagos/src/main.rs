@@ -1,10 +1,10 @@
-use std::sync::Arc;
 use logger::Logger;
+use std::sync::Arc;
 const PAGOS_ADDR: &str = "127.0.0.1:8081";
 
 fn main() {
     let quiet = std::env::args().any(|a| a == "-q");
-    
+
     Logger::clear_session_logs(&["pagos.log"]);
     let log_global = Arc::new(Logger::new("pagos.log", quiet));
 

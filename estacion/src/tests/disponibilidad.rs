@@ -7,7 +7,7 @@ async fn consultar_disponibilidad_offline_sin_cache() {
     levantar_pagos(18180).await;
     let cfg = config_test(180, 18180, 19180, 19280, vec![]);
     let _ = std::fs::remove_file("estacion/estado_est_180.json");
-    let (_, red) = levantar(cfg).await;
+    let (_, red) = levantar(cfg, true).await;
     esperar_puerto(19180).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 
@@ -41,13 +41,10 @@ async fn consultar_disponibilidad_offline_con_cache() {
     // est 181 (no-líder) consulta primero → popula caché → se va offline → vuelve a consultar
     levantar_pagos(18181).await;
     let _ = std::fs::remove_file("estacion/estado_est_181.json");
-    let (_, red_181) = levantar(config_test(
-        181,
-        18181,
-        19181,
-        19281,
-        vec![peer(182, 19282)],
-    ))
+    let (_, red_181) = levantar(
+        config_test(181, 18181, 19181, 19281, vec![peer(182, 19282)]),
+        true,
+    )
     .await;
     esperar_puerto(19181).await;
     levantar_estacion(config_test(
@@ -106,13 +103,10 @@ async fn consultar_disponibilidad_offline_datos_propios_actualizados() {
     // est 183 popula caché, se va offline, alquila una bici, consulta → su propia info debe estar fresca
     levantar_pagos(18183).await;
     let _ = std::fs::remove_file("estacion/estado_est_183.json");
-    let (_, red_183) = levantar(config_test(
-        183,
-        18183,
-        19183,
-        19283,
-        vec![peer(184, 19284)],
-    ))
+    let (_, red_183) = levantar(
+        config_test(183, 18183, 19183, 19283, vec![peer(184, 19284)]),
+        true,
+    )
     .await;
     esperar_puerto(19183).await;
     levantar_estacion(config_test(
@@ -400,13 +394,10 @@ async fn disponibilidad_desde_lider_con_estacion_offline() {
     // est 187 (no-líder) se va offline y alquila → el líder (188) no se entera: sigue mostrando 2 bicis
     levantar_pagos(18187).await;
     let _ = std::fs::remove_file("estacion/estado_est_187.json");
-    let (_, red_187) = levantar(config_test(
-        187,
-        18187,
-        19187,
-        19287,
-        vec![peer(188, 19288)],
-    ))
+    let (_, red_187) = levantar(
+        config_test(187, 18187, 19187, 19287, vec![peer(188, 19288)]),
+        true,
+    )
     .await;
     esperar_puerto(19187).await;
     levantar_estacion(config_test(
@@ -467,13 +458,10 @@ async fn sincroniza_estado_al_volver_online() {
     // est 189 se va offline, alquila una bici, vuelve online → el líder (190) eventualmente ve el cambio
     levantar_pagos(18189).await;
     let _ = std::fs::remove_file("estacion/estado_est_189.json");
-    let (_, red_189) = levantar(config_test(
-        189,
-        18189,
-        19189,
-        19289,
-        vec![peer(190, 19290)],
-    ))
+    let (_, red_189) = levantar(
+        config_test(189, 18189, 19189, 19289, vec![peer(190, 19290)]),
+        true,
+    )
     .await;
     esperar_puerto(19189).await;
     levantar_estacion(config_test(

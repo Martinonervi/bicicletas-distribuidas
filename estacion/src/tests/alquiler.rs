@@ -5,7 +5,7 @@ use crate::actor_red::SetOffline;
 async fn alquiler_offline() {
     levantar_pagos(18185).await;
     let _ = std::fs::remove_file("estacion/estado_est_185.json");
-    let (_, red) = levantar(config_test(185, 18185, 19185, 19285, vec![])).await;
+    let (_, red) = levantar(config_test(185, 18185, 19185, 19285, vec![]), true).await;
     esperar_puerto(19185).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 
@@ -33,7 +33,7 @@ async fn alquiler_offline() {
 async fn devolucion_offline() {
     levantar_pagos(18186).await;
     let _ = std::fs::remove_file("estacion/estado_est_186.json");
-    let (_, red) = levantar(config_test(186, 18186, 19186, 19286, vec![])).await;
+    let (_, red) = levantar(config_test(186, 18186, 19186, 19286, vec![]), true).await;
     esperar_puerto(19186).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 

@@ -4,11 +4,11 @@ use crate::actor_slot::*;
 use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::estado_local::{AlquilerPersistido, EstadoLocal};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
+use logger::Logger;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
-use logger::Logger;
 use tipos::{
     ALQUILERES_POR_ESTACION, AlquilerId, BiciId, BullyMsg, EstacionId, INTERVALO_MONITOR_SECS,
     InfoEstacion, MONTO_PREAUTH, PENALIDAD_ROBO, RespEstacion, SlotId, TARIFA_POR_MINUTO,
@@ -653,7 +653,8 @@ impl Handler<PagosConectado> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, _msg: PagosConectado, _ctx: &mut Context<Self>) {
         self.pagos_online = true;
-        self.log_global.info(&format!("ESTACION {}: pagos conectado", self.estacion_id));
+        self.log_global
+            .info(&format!("ESTACION {}: pagos conectado", self.estacion_id));
     }
 }
 
@@ -661,7 +662,10 @@ impl Handler<PagosDesconectado> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, _msg: PagosDesconectado, _ctx: &mut Context<Self>) {
         self.pagos_online = false;
-        self.log_global.warning(&format!("ESTACION {}: pagos desconectado", self.estacion_id));
+        self.log_global.warning(&format!(
+            "ESTACION {}: pagos desconectado",
+            self.estacion_id
+        ));
     }
 }
 

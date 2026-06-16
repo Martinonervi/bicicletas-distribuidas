@@ -23,7 +23,7 @@ async fn persistencia_tras_reinicio() {
 
     // "reiniciar": nueva instancia, mismo est_id, sin borrar el archivo de estado, puertos distintos
     let cfg2 = config_test(96, 18096, 19097, 19197, vec![]);
-    levantar(cfg2).await;
+    levantar(cfg2, true).await;
     esperar_puerto(19097).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 

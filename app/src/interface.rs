@@ -1,10 +1,10 @@
 use crate::AlquilerState;
 use crate::client::MsgApp;
 use crate::constants::INTERFACE_WAIT_DURATION;
+use logger::Logger;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
-use logger::Logger;
 
 /// Lee una línea de stdin y la devuelve sin espacios en los extremos.
 ///
@@ -31,7 +31,7 @@ pub fn run_interface_loop(
     alquiler_activo: Arc<Mutex<AlquilerState>>,
     ubicacion_actual: Arc<Mutex<(f64, f64)>>,
     tx_cmd: mpsc::Sender<MsgApp>,
-    log_global: Arc<Logger>
+    log_global: Arc<Logger>,
 ) {
     loop {
         println!("\nMenú Principal:");

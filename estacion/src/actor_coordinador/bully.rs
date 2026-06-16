@@ -33,7 +33,10 @@ impl ActorCoordinador {
         if self.en_eleccion {
             return;
         }
-        self.log_global.info(&format!("ESTACION {}: iniciando elección", self.estacion_id));
+        self.log_global.info(&format!(
+            "ESTACION {}: iniciando elección",
+            self.estacion_id
+        ));
         self.en_eleccion = true;
         let mayores: Vec<EstacionId> = self
             .estaciones_conocidas
@@ -64,7 +67,10 @@ impl ActorCoordinador {
     /// Convierte esta estación en líder: anuncia el coordinador, abre conexiones
     /// persistentes y atiende las consultas que quedaron pendientes.
     pub fn asumir_liderazgo(&mut self) {
-        self.log_global.info(&format!("ESTACION {}: soy el nuevo líder", self.estacion_id));
+        self.log_global.info(&format!(
+            "ESTACION {}: soy el nuevo líder",
+            self.estacion_id
+        ));
         self.en_eleccion = false;
         self.rol_estacion = RolEstacion::Lider;
         let info = self.info_propia();
@@ -121,7 +127,10 @@ impl ActorCoordinador {
     /// # Argumentos
     /// - `lider_id`: identificador del nuevo líder.
     fn handle_coordinator(&mut self, lider_id: EstacionId) {
-        self.log_global.info(&format!("ESTACION {}: nuevo líder es {}", self.estacion_id, lider_id));
+        self.log_global.info(&format!(
+            "ESTACION {}: nuevo líder es {}",
+            self.estacion_id, lider_id
+        ));
         self.en_eleccion = false;
         self.red_addr.do_send(CerrarConexionesPersistentes);
         self.rol_estacion = RolEstacion::Normal {

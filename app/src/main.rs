@@ -50,7 +50,7 @@ async fn main() {
     let estaciones = match cargar_estaciones() {
         Ok(e) => e,
         Err(e) => {
-            log_global.error(&format!("{}", e));
+            log_global.error(&e.to_string());
             std::process::exit(1);
         }
     };
@@ -58,7 +58,9 @@ async fn main() {
     let estaciones_ordenadas = cargar_n_mas_cercanas(estaciones, (lat, lon), n);
 
     let mut current_idx = 0;
-    let Some(client) = network::reconectar(&estaciones_ordenadas, &mut current_idx, log_global.clone()).await else {
+    let Some(client) =
+        network::reconectar(&estaciones_ordenadas, &mut current_idx, log_global.clone()).await
+    else {
         log_global.error("Error crítico: No hay estaciones disponibles en la red. Saliendo...");
         std::process::exit(1);
     };
@@ -80,7 +82,7 @@ async fn main() {
             alquiler_clone,
             ubicacion_clone,
             rx_cmd,
-            log_global_nw
+            log_global_nw,
         )
         .await;
     });
@@ -88,7 +90,13 @@ async fn main() {
     let log_global_in = log_global.clone();
 
     let stdin_task = tokio::task::spawn_blocking(move || {
-        interface::run_interface_loop(user_id, alquiler_activo, ubicacion_actual, tx_cmd, log_global_in);
+        interface::run_interface_loop(
+            user_id,
+            alquiler_activo,
+            ubicacion_actual,
+            tx_cmd,
+            log_global_in,
+        );
     });
 
     let _ = stdin_task.await;

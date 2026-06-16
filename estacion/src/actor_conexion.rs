@@ -1,11 +1,11 @@
 use crate::actor_coordinador::*;
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
+use logger::Logger;
+use std::sync::Arc;
 use tipos::{MsgApp, RespEstacion};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::mpsc::{Receiver, Sender};
-use std::sync::{Arc};
-use logger::Logger;
 
 /// Pide al actor de conexión que envíe una respuesta al cliente.
 #[derive(Message)]
@@ -37,7 +37,7 @@ impl ConexionActor {
         reader: OwnedReadHalf,
         writer: OwnedWriteHalf,
         coord_addr: Addr<ActorCoordinador>,
-        log_global: Arc<Logger>
+        log_global: Arc<Logger>,
     ) -> Self {
         Self {
             reader: Some(reader),
@@ -136,7 +136,8 @@ impl Actor for ConexionActor {
         self.writer_tx = Some(sender);
 
         let (Some(writer), Some(reader)) = (self.writer.take(), self.reader.take()) else {
-            self.log_global.error("Error al iniciar conexión: writer/reader no disponibles");
+            self.log_global
+                .error("Error al iniciar conexión: writer/reader no disponibles");
             return;
         };
 
@@ -148,7 +149,7 @@ impl Actor for ConexionActor {
             reader,
             self.coord_addr.clone(),
             ctx.address(),
-            log_read
+            log_read,
         ));
     }
 }
@@ -161,7 +162,9 @@ impl Handler<EnviarRespuesta> for ConexionActor {
                 Ok(json) => {
                     let _ = tx.try_send(json);
                 }
-                Err(e) => self.log_global.error(&format!("Error serializando respuesta: {}", e)),
+                Err(e) => self
+                    .log_global
+                    .error(&format!("Error serializando respuesta: {}", e)),
             }
         }
     }

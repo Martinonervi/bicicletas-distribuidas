@@ -76,13 +76,13 @@ impl Logger {
 
     /// Emite un mensaje de nivel WARN una linea debajo.
     pub fn warning_ln(&self, message: &str) {
-        print!("\n");
+        println!();
         tracing::warn!("{}", message);
     }
 
     /// Emite un mensaje de nivel ERROR una linea debajo.
     pub fn error_ln(&self, message: &str) {
-        print!("\n");
+        println!();
         tracing::error!("{}", message);
     }
 }

@@ -3,12 +3,12 @@ use super::init::levantar;
 pub use crate::config::SlotConfig;
 use crate::{actor_coordinador, config};
 pub use actix::Addr;
+use logger::Logger;
+use std::sync::Arc;
 pub use tipos::{MsgApp, RespEstacion};
 pub use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 pub use tokio::net::TcpStream;
 pub use tokio::time::{Duration, timeout};
-use logger::Logger;
-use std::sync::Arc;
 
 pub fn config_test(
     est_id: u32,
@@ -64,7 +64,7 @@ pub async fn levantar_pagos(pagos_port: u16) {
 pub async fn levantar_estacion(cfg: EstacionConfig) -> Addr<actor_coordinador::ActorCoordinador> {
     let _ = std::fs::remove_file(format!("estacion/estado_est_{}.json", cfg.estacion_id));
     let app_port = cfg.puerto_app;
-    let (coord, _) = levantar(cfg).await;
+    let (coord, _) = levantar(cfg, true).await;
     esperar_puerto(app_port).await;
     coord
 }

@@ -1,4 +1,3 @@
-use std::fmt::format;
 use super::*;
 use crate::actor_conexion::EnviarRespuesta;
 use crate::actor_red::{MsgPagos, MsgRed};

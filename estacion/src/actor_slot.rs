@@ -1,6 +1,6 @@
-use actix::{Actor, Context, Handler, Message, Addr, AsyncContext};
-use tipos::AlquilerId;
 use crate::actor_coordinador::*;
+use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
+use tipos::AlquilerId;
 pub enum EstadoSlot {
     Disponible,
     EnTransaccion,
@@ -8,22 +8,22 @@ pub enum EstadoSlot {
 }
 
 pub struct ActorSlot {
-    slot_id: u32,
-    bici_id: Option<u32>,
     estado: EstadoSlot,
-    addr_coord: Addr<ActorCoordinador>
+    addr_coord: Addr<ActorCoordinador>,
 }
 
 impl ActorSlot {
-    pub fn new(slot_id: u32, bici_id: u32, addr_coord: Addr<ActorCoordinador>) -> Self {
-        Self { slot_id, bici_id: Some(bici_id), estado: EstadoSlot::Disponible, addr_coord }
+    pub fn new(addr_coord: Addr<ActorCoordinador>) -> Self {
+        Self {
+            estado: EstadoSlot::Disponible,
+            addr_coord,
+        }
     }
 }
 
 impl Actor for ActorSlot {
     type Context = Context<Self>;
 }
-
 
 #[derive(Message)]
 #[rtype(result = "()")]
@@ -39,32 +39,32 @@ impl Handler<PrepareSlot> for ActorSlot {
         match self.estado {
             EstadoSlot::Disponible => {
                 self.estado = EstadoSlot::EnTransaccion;
-                self.addr_coord.do_send(SlotListo{alquiler_id: msg.alquiler_id, addr_slot: ctx.address()});
+                self.addr_coord.do_send(SlotListo {
+                    alquiler_id: msg.alquiler_id,
+                    addr_slot: ctx.address(),
+                });
             }
-            _ => self.addr_coord.do_send(SlotOcupado{alquiler_id: msg.alquiler_id, addr_slot: ctx.address()})
-
+            _ => self.addr_coord.do_send(SlotOcupado {
+                alquiler_id: msg.alquiler_id,
+                addr_slot: ctx.address(),
+            }),
         }
     }
 }
 
 #[derive(Message)]
 #[rtype(result = "()")]
-pub struct CommitSlot {
-    pub alquiler_id: u32
-}
+pub struct CommitSlot;
 impl Handler<CommitSlot> for ActorSlot {
     type Result = ();
-    fn handle(&mut self, _msg: CommitSlot, _ctx: &mut Context<Self>) {
-        self.bici_id = None;
+    fn handle(&mut self, _: CommitSlot, _ctx: &mut Context<Self>) {
         self.estado = EstadoSlot::Alquilada;
     }
 }
 
 #[derive(Message)]
 #[rtype(result = "()")]
-pub struct AbortSlot {
-    pub bici_id: u32,
-}
+pub struct AbortSlot;
 impl Handler<AbortSlot> for ActorSlot {
     type Result = ();
     fn handle(&mut self, _msg: AbortSlot, _ctx: &mut Context<Self>) {
@@ -74,13 +74,10 @@ impl Handler<AbortSlot> for ActorSlot {
 
 #[derive(Message)]
 #[rtype(result = "()")]
-pub struct LiberarSlot {
-    pub bici_id: u32,
-}
+pub struct LiberarSlot;
 impl Handler<LiberarSlot> for ActorSlot {
     type Result = ();
-    fn handle(&mut self, msg: LiberarSlot, _ctx: &mut Context<Self>) {
-        self.bici_id = Some(msg.bici_id);
+    fn handle(&mut self, _msg: LiberarSlot, _ctx: &mut Context<Self>) {
         self.estado = EstadoSlot::Disponible;
     }
 }

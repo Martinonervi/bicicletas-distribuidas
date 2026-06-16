@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use tipos::{EstacionId, SlotId, BiciId};
+use tipos::{BiciId, EstacionId, SlotId};
 
 #[derive(Deserialize)]
 pub struct EstacionConfig {

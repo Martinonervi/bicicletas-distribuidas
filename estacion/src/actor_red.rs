@@ -1,23 +1,41 @@
+use crate::actor_coordinador::{
+    ActorCoordinador, EstacionOnline, IncomingBully, PagosConectado, PagosDesconectado, PagosOk,
+    PagosRechazado, RedOffline,
+};
+use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
-use tokio::net::TcpStream;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::mpsc::Sender;
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
-use crate::actor_coordinador::{ActorCoordinador, PagosOk, PagosRechazado, PagosConectado, PagosDesconectado, IncomingBully, EstacionOnline, RedOffline};
-use serde::{Serialize, Deserialize};
 use tipos::{BullyMsg, UserId};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::mpsc::Sender;
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "tipo")]
 pub enum MsgPagos {
-    PreAutorizar { alquiler_id: u32, user_id: u32, monto: f64 },
-    Commit { alquiler_id: u32 },
-    Cobrar { token: Option<String>, user_id: UserId, monto_real: f64 },
-    Revertir { token: String },
+    PreAutorizar {
+        alquiler_id: u32,
+        user_id: u32,
+        monto: f64,
+    },
+    Commit {
+        alquiler_id: u32,
+    },
+    Cobrar {
+        token: Option<String>,
+        user_id: UserId,
+        monto_real: f64,
+    },
+    Revertir {
+        token: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -36,7 +54,9 @@ pub enum MsgRed {
 
 #[derive(Message)]
 #[rtype(result = "()")]
-struct PagosConectadoInterno { tx: Sender<MsgPagos> }
+struct PagosConectadoInterno {
+    tx: Sender<MsgPagos>,
+}
 
 #[derive(Message)]
 #[rtype(result = "()")]
@@ -65,23 +85,46 @@ pub struct ActorRed {
 }
 
 impl ActorRed {
-    pub fn new(pagos_addr: SocketAddr, puerto_bully: u16, coord_addr: Addr<ActorCoordinador>) -> Self {
-        Self { pagos_addr, puerto_bully, coord_addr, pagos_tx: None, cola_pendiente: Vec::new(), offline: Arc::new(AtomicBool::new(false)), conexiones_lider: HashMap::new() }
+    pub fn new(
+        pagos_addr: SocketAddr,
+        puerto_bully: u16,
+        coord_addr: Addr<ActorCoordinador>,
+    ) -> Self {
+        Self {
+            pagos_addr,
+            puerto_bully,
+            coord_addr,
+            pagos_tx: None,
+            cola_pendiente: Vec::new(),
+            offline: Arc::new(AtomicBool::new(false)),
+            conexiones_lider: HashMap::new(),
+        }
     }
 }
 
 // acepta conexiones de las estaciones y le manda al coordinador los mensajes
 async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: Arc<AtomicBool>) {
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", puerto_bully)).await.unwrap();
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", puerto_bully)).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("Error abriendo puerto bully {}: {}", puerto_bully, e);
+            std::process::exit(1);
+        }
+    };
     println!("Escuchando bully en puerto {}", puerto_bully);
     loop {
-        let (socket, _) = listener.accept().await.unwrap();
+        let Ok((socket, _)) = listener.accept().await else {
+            eprintln!("Error aceptando conexión bully");
+            continue;
+        };
         let coord = coord.clone();
         let offline = offline.clone();
         tokio::spawn(async move {
             let mut lines = tokio::io::BufReader::new(socket).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                if offline.load(Ordering::Relaxed) { continue; }
+                if offline.load(Ordering::Relaxed) {
+                    continue;
+                }
                 match serde_json::from_str::<tipos::BullyMsg>(&line) {
                     Ok(msg) => coord.do_send(IncomingBully(msg)),
                     Err(e) => eprintln!("Error deserializando bully: {e}"),
@@ -107,7 +150,11 @@ async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinad
     }
 }
 
-async fn manejar_conexion_pagos(stream: TcpStream, coord: Addr<ActorCoordinador>, red_self: Addr<ActorRed>) {
+async fn manejar_conexion_pagos(
+    stream: TcpStream,
+    coord: Addr<ActorCoordinador>,
+    red_self: Addr<ActorRed>,
+) {
     let (pagos_tx, mut pagos_rx) = tokio::sync::mpsc::channel::<MsgPagos>(64);
     red_self.do_send(PagosConectadoInterno { tx: pagos_tx });
 
@@ -118,7 +165,11 @@ async fn manejar_conexion_pagos(stream: TcpStream, coord: Addr<ActorCoordinador>
         tokio::select! { // select! espera a que cualquiera de los dos futures avance, ejecuta ese bloque, y vuelve al loop.
             msg_opt = pagos_rx.recv() => {
                 let Some(msg) = msg_opt else { break; };
-                let json = serde_json::to_string(&msg).unwrap();
+
+                let Ok(json) = serde_json::to_string(&msg) else {
+                    eprintln!("Error serializando mensaje a pagos");
+                    continue;
+                };
                 if writer.write_all(format!("{}\n", json).as_bytes()).await.is_err() {
                     eprintln!("Error escribiendo a pagos");
                     break;
@@ -132,16 +183,29 @@ async fn manejar_conexion_pagos(stream: TcpStream, coord: Addr<ActorCoordinador>
     red_self.do_send(PagosDesconectadoInterno);
 }
 
-async fn tarea_conexion_persistente(dest_addr: String, mut rx: tokio::sync::mpsc::Receiver<String>) {
-    let Ok(mut stream) = TcpStream::connect(&dest_addr).await else { return };
+async fn tarea_conexion_persistente(
+    dest_addr: String,
+    mut rx: tokio::sync::mpsc::Receiver<String>,
+) {
+    let Ok(mut stream) = TcpStream::connect(&dest_addr).await else {
+        return;
+    };
     while let Some(json) = rx.recv().await {
-        if stream.write_all(format!("{}\n", json).as_bytes()).await.is_err() {
+        if stream
+            .write_all(format!("{}\n", json).as_bytes())
+            .await
+            .is_err()
+        {
             return;
         }
     }
 }
 
-async fn conectar_pagos(pagos_addr: SocketAddr, coord: Addr<ActorCoordinador>, red_self: Addr<ActorRed>) {
+async fn conectar_pagos(
+    pagos_addr: SocketAddr,
+    coord: Addr<ActorCoordinador>,
+    red_self: Addr<ActorRed>,
+) {
     match TcpStream::connect(pagos_addr).await {
         Ok(stream) => manejar_conexion_pagos(stream, coord, red_self).await,
         Err(e) => eprintln!("No se pudo conectar a pagos: {e}"),
@@ -152,8 +216,16 @@ impl Actor for ActorRed {
     type Context = Context<Self>;
 
     fn started(&mut self, ctx: &mut Context<Self>) {
-        tokio::spawn(tarea_bully(self.puerto_bully, self.coord_addr.clone(), self.offline.clone()));
-        tokio::spawn(conectar_pagos(self.pagos_addr, self.coord_addr.clone(), ctx.address()));
+        tokio::spawn(tarea_bully(
+            self.puerto_bully,
+            self.coord_addr.clone(),
+            self.offline.clone(),
+        ));
+        tokio::spawn(conectar_pagos(
+            self.pagos_addr,
+            self.coord_addr.clone(),
+            ctx.address(),
+        ));
     }
 }
 
@@ -162,9 +234,10 @@ impl Handler<PagosConectadoInterno> for ActorRed {
     fn handle(&mut self, msg: PagosConectadoInterno, _ctx: &mut Context<Self>) {
         self.pagos_tx = Some(msg.tx);
         let cola = std::mem::take(&mut self.cola_pendiente);
-        let tx = self.pagos_tx.as_ref().unwrap();
-        for queued in cola {
-            let _ = tx.try_send(queued);
+        if let Some(tx) = self.pagos_tx.as_ref() {
+            for queued in cola {
+                let _ = tx.try_send(queued);
+            }
         }
         self.coord_addr.do_send(PagosConectado);
     }
@@ -182,12 +255,15 @@ impl Handler<MsgRed> for ActorRed {
     type Result = ();
 
     fn handle(&mut self, msg: MsgRed, ctx: &mut Context<Self>) {
-        if self.offline.load(Ordering::Relaxed) { return; }
+        if self.offline.load(Ordering::Relaxed) {
+            return;
+        }
         match msg {
             MsgRed::Pagos(msg_pagos) => {
-                let sent = self.pagos_tx.as_ref()
-                    .map(|tx| tx.try_send(msg_pagos.clone()).is_ok())
-                    .unwrap_or(false);
+                let sent = match self.pagos_tx.as_ref() {
+                    Some(tx) => tx.try_send(msg_pagos.clone()).is_ok(),
+                    None => false,
+                };
                 if !sent {
                     let pagos_addr = self.pagos_addr;
                     let coord = self.coord_addr.clone();
@@ -197,18 +273,23 @@ impl Handler<MsgRed> for ActorRed {
                 }
             }
             MsgRed::EnviarBully { dest_addr, msg } => {
-                let es_mensaje_lider = matches!(msg,
-                    BullyMsg::Heartbeat { .. } |
-                    BullyMsg::ActualizarEstado { .. } |
-                    BullyMsg::RespDisponibilidad { .. } |
-                    BullyMsg::AlquilerCerrado { .. } |
-                    BullyMsg::DevolverBiciRemota { .. }
+                let es_mensaje_lider = matches!(
+                    msg,
+                    BullyMsg::Heartbeat { .. }
+                        | BullyMsg::ActualizarEstado { .. }
+                        | BullyMsg::RespDisponibilidad { .. }
+                        | BullyMsg::AlquilerCerrado { .. }
+                        | BullyMsg::DevolverBiciRemota { .. }
                 );
-                let json = serde_json::to_string(&msg).unwrap();
+                let Ok(json) = serde_json::to_string(&msg) else {
+                    eprintln!("Error serializando mensaje bully");
+                    return;
+                };
                 if es_mensaje_lider {
-                    let tx_viva = self.conexiones_lider.get(&dest_addr)
-                        .map(|tx| tx.try_send(json.clone()).is_ok())
-                        .unwrap_or(false);
+                    let tx_viva = match self.conexiones_lider.get(&dest_addr) {
+                        Some(tx) => tx.try_send(json.clone()).is_ok(),
+                        None => false,
+                    };
                     if !tx_viva {
                         let (tx, rx) = tokio::sync::mpsc::channel(64);
                         let _ = tx.try_send(json);

@@ -7,7 +7,14 @@ async fn persistencia_tras_reinicio() {
     tokio::time::sleep(Duration::from_millis(500)).await;
 
     let (mut w, mut r) = conectar(19096).await;
-    mandar(&mut w, &MsgApp::SolicitarAlquiler { user_id: 1, slot_id: 1 }).await;
+    mandar(
+        &mut w,
+        &MsgApp::SolicitarAlquiler {
+            user_id: 1,
+            slot_id: 1,
+        },
+    )
+    .await;
     let bici_id = match recibir(&mut r).await {
         RespEstacion::AlquilerOk { bici_id, .. } => bici_id,
         otro => panic!("esperaba AlquilerOk, got: {:?}", otro),
@@ -22,13 +29,22 @@ async fn persistencia_tras_reinicio() {
 
     // el alquiler fue restaurado: la devolución debe funcionar
     let (mut w2, mut r2) = conectar(19097).await;
-    mandar(&mut w2, &MsgApp::DevolverBici {
-        user_id: 1, bici_id, slot_id: 1,
-        inicio: "now".to_string(), token_preauth: None,
-    }).await;
+    mandar(
+        &mut w2,
+        &MsgApp::DevolverBici {
+            user_id: 1,
+            bici_id,
+            slot_id: 1,
+            token_preauth: None,
+        },
+    )
+    .await;
     let resp = recibir(&mut r2).await;
-    assert!(matches!(resp, RespEstacion::DevolucionOk { .. }),
-        "debería poder devolver la bici tras reinicio, got: {:?}", resp);
+    assert!(
+        matches!(resp, RespEstacion::DevolucionOk { .. }),
+        "debería poder devolver la bici tras reinicio, got: {:?}",
+        resp
+    );
 
     let _ = std::fs::remove_file("estacion/estado_est_96.json");
 }

@@ -4,9 +4,30 @@ use crate::actor_red::SetOffline;
 #[actix::test]
 async fn eleccion_gana_mayor_id() {
     levantar_pagos(18107).await;
-    levantar_estacion(config_test(107, 18107, 19109, 19209, vec![peer(108, 19210), peer(109, 19211)])).await;
-    levantar_estacion(config_test(108, 18107, 19110, 19210, vec![peer(107, 19209), peer(109, 19211)])).await;
-    levantar_estacion(config_test(109, 18107, 19111, 19211, vec![peer(107, 19209), peer(108, 19210)])).await;
+    levantar_estacion(config_test(
+        107,
+        18107,
+        19109,
+        19209,
+        vec![peer(108, 19210), peer(109, 19211)],
+    ))
+    .await;
+    levantar_estacion(config_test(
+        108,
+        18107,
+        19110,
+        19210,
+        vec![peer(107, 19209), peer(109, 19211)],
+    ))
+    .await;
+    levantar_estacion(config_test(
+        109,
+        18107,
+        19111,
+        19211,
+        vec![peer(107, 19209), peer(108, 19210)],
+    ))
+    .await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
 
     // est 109 (mayor ID) debe ser líder
@@ -26,7 +47,14 @@ async fn eleccion_gana_mayor_id() {
 #[actix::test]
 async fn reeleccion_cuando_lider_cae() {
     levantar_pagos(18108).await;
-    levantar_estacion(config_test(112, 18108, 19114, 19214, vec![peer(113, 19215)])).await;
+    levantar_estacion(config_test(
+        112,
+        18108,
+        19114,
+        19214,
+        vec![peer(113, 19215)],
+    ))
+    .await;
     let red_113 = {
         let cfg = config_test(113, 18108, 19115, 19215, vec![peer(112, 19214)]);
         let (_, red) = levantar(cfg).await;
@@ -44,17 +72,40 @@ async fn reeleccion_cuando_lider_cae() {
     tokio::time::sleep(Duration::from_secs(12)).await;
 
     let (nuevo_lider, id) = consultar_rol(19114).await;
-    assert!(nuevo_lider, "est 112 debe ser nuevo líder tras caída de est 113");
+    assert!(
+        nuevo_lider,
+        "est 112 debe ser nuevo líder tras caída de est 113"
+    );
     assert_eq!(id, Some(112));
 }
 
 #[actix::test]
 async fn reeleccion_gana_segundo_mayor() {
     levantar_pagos(18120).await;
-    levantar_estacion(config_test(120, 18120, 19120, 19220, vec![peer(121, 19221), peer(122, 19222)])).await;
-    levantar_estacion(config_test(121, 18120, 19121, 19221, vec![peer(120, 19220), peer(122, 19222)])).await;
+    levantar_estacion(config_test(
+        120,
+        18120,
+        19120,
+        19220,
+        vec![peer(121, 19221), peer(122, 19222)],
+    ))
+    .await;
+    levantar_estacion(config_test(
+        121,
+        18120,
+        19121,
+        19221,
+        vec![peer(120, 19220), peer(122, 19222)],
+    ))
+    .await;
     let red_122 = {
-        let cfg = config_test(122, 18120, 19122, 19222, vec![peer(120, 19220), peer(121, 19221)]);
+        let cfg = config_test(
+            122,
+            18120,
+            19122,
+            19222,
+            vec![peer(120, 19220), peer(121, 19221)],
+        );
         let (_, red) = levantar(cfg).await;
         esperar_puerto(19122).await;
         red
@@ -80,7 +131,14 @@ async fn reeleccion_gana_segundo_mayor() {
 #[actix::test]
 async fn lider_vuelve_retoma_liderazgo() {
     levantar_pagos(18130).await;
-    levantar_estacion(config_test(130, 18130, 19130, 19230, vec![peer(131, 19231)])).await;
+    levantar_estacion(config_test(
+        130,
+        18130,
+        19130,
+        19230,
+        vec![peer(131, 19231)],
+    ))
+    .await;
     let red_131 = {
         let cfg = config_test(131, 18130, 19131, 19231, vec![peer(130, 19230)]);
         let (_, red) = levantar(cfg).await;
@@ -102,7 +160,10 @@ async fn lider_vuelve_retoma_liderazgo() {
     tokio::time::sleep(Duration::from_secs(5)).await;
 
     let (lider131, _) = consultar_rol(19131).await;
-    assert!(lider131, "est 131 debe retomar el liderazgo al volver online");
+    assert!(
+        lider131,
+        "est 131 debe retomar el liderazgo al volver online"
+    );
 
     let (lider130_final, id130) = consultar_rol(19130).await;
     assert!(!lider130_final, "est 130 debe ceder el liderazgo");
@@ -112,7 +173,14 @@ async fn lider_vuelve_retoma_liderazgo() {
 #[actix::test]
 async fn reeleccion_con_alquiler_activo() {
     levantar_pagos(18161).await;
-    levantar_estacion(config_test(161, 18161, 19161, 19261, vec![peer(162, 19262)])).await;
+    levantar_estacion(config_test(
+        161,
+        18161,
+        19161,
+        19261,
+        vec![peer(162, 19262)],
+    ))
+    .await;
     let red_162 = {
         let cfg = config_test(162, 18161, 19162, 19262, vec![peer(161, 19261)]);
         let (_, red) = levantar(cfg).await;
@@ -123,7 +191,14 @@ async fn reeleccion_con_alquiler_activo() {
 
     // alquilar en est 161 (no-líder) mientras 162 es líder
     let (mut w, mut r) = conectar(19161).await;
-    mandar(&mut w, &MsgApp::SolicitarAlquiler { user_id: 1, slot_id: 1 }).await;
+    mandar(
+        &mut w,
+        &MsgApp::SolicitarAlquiler {
+            user_id: 1,
+            slot_id: 1,
+        },
+    )
+    .await;
     let bici_id = match recibir(&mut r).await {
         RespEstacion::AlquilerOk { bici_id, .. } => bici_id,
         otro => panic!("esperaba AlquilerOk, got: {:?}", otro),
@@ -136,11 +211,20 @@ async fn reeleccion_con_alquiler_activo() {
     assert!(es_lider, "est 161 debe ser nuevo líder");
 
     // el alquiler sigue activo: la devolución funciona con el nuevo líder
-    mandar(&mut w, &MsgApp::DevolverBici {
-        user_id: 1, bici_id, slot_id: 1,
-        inicio: "now".to_string(), token_preauth: None,
-    }).await;
+    mandar(
+        &mut w,
+        &MsgApp::DevolverBici {
+            user_id: 1,
+            bici_id,
+            slot_id: 1,
+            token_preauth: None,
+        },
+    )
+    .await;
     let resp = recibir(&mut r).await;
-    assert!(matches!(resp, RespEstacion::DevolucionOk { .. }),
-        "devolución debe funcionar tras re-elección, got: {:?}", resp);
+    assert!(
+        matches!(resp, RespEstacion::DevolucionOk { .. }),
+        "devolución debe funcionar tras re-elección, got: {:?}",
+        resp
+    );
 }

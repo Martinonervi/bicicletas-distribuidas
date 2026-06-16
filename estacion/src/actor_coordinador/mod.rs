@@ -22,7 +22,6 @@ struct AlquilerInfo {
     user_id: UserId,
     inicio: Instant,
     timestamp_inicio: u64,
-    alquiler_id: AlquilerId,
     resp_addr: Option<Addr<ConexionActor>>,
 }
 
@@ -95,7 +94,6 @@ impl ActorCoordinador {
                     user_id: pers.user_id,
                     inicio,
                     timestamp_inicio: pers.inicio,
-                    alquiler_id: pers.id,
                     resp_addr: None,
                 },
             );
@@ -134,6 +132,7 @@ impl ActorCoordinador {
         }
     }
 
+    #[allow(clippy::manual_unwrap_or_default)]
     fn commit_2pc(
         &mut self,
         alquiler_id: AlquilerId,
@@ -172,7 +171,6 @@ impl ActorCoordinador {
                 user_id: estado.user_id,
                 inicio: Instant::now(),
                 timestamp_inicio,
-                alquiler_id,
                 resp_addr: Some(estado.resp_addr.clone()),
             },
         );
@@ -279,10 +277,9 @@ impl ActorCoordinador {
         }
         if estacion_id == self.estacion_id {
             self.estado_local.eliminar_alquiler(bici_id);
-            if let Some(alquiler) = self.alquileres_activos.remove(&bici_id) {
-                if let Some(resp_addr) = alquiler.resp_addr {
-                    resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
-                }
+            if let Some(alquiler) = self.alquileres_activos.remove(&bici_id)
+                             && let Some(resp_addr) = alquiler.resp_addr {
+                resp_addr.do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
             }
         } else {
             self.enviar_bully(estacion_id, BullyMsg::AlquilerCerrado { bici_id, monto });

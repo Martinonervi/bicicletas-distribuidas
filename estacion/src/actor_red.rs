@@ -10,11 +10,10 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::Duration;
 use tipos::{BullyMsg, UserId};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::tcp::OwnedReadHalf;
 use tokio::sync::mpsc::Sender;
 
 #[derive(Serialize, Clone)]
@@ -42,7 +41,7 @@ pub enum MsgPagos {
 #[serde(tag = "tipo")]
 enum RespPagos {
     Ok { token: String, alquiler_id: u32 },
-    Rechazado { alquiler_id: u32, motivo: String },
+    Rechazado { alquiler_id: u32 },
 }
 
 #[derive(Clone, Message)]

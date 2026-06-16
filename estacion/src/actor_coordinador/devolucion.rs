@@ -37,6 +37,7 @@ impl Handler<DevolverBici> for ActorCoordinador {
             user_id: alquiler.user_id,
             monto_real: monto,
         }));
+        println!("Devolución: bici {} user {} monto ${:.2}", msg.bici_id, alquiler.user_id, monto);
         msg.resp_addr
             .do_send(EnviarRespuesta(RespEstacion::DevolucionOk { monto }));
         self.actualizar_estado();

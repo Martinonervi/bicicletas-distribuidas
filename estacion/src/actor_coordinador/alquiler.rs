@@ -2,7 +2,7 @@ use super::*;
 use crate::actor_conexion::EnviarRespuesta;
 use crate::actor_red::{MsgPagos, MsgRed};
 use crate::actor_slot::*;
-use actix::{Context, Handler};
+use actix::{AsyncContext, Context, Handler};
 use std::time::Duration;
 use tipos::RespEstacion;
 

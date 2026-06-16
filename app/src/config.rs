@@ -8,11 +8,17 @@ pub struct InfoEstacionCfg {
     pub ubicacion: (f64, f64),
 }
 
-pub fn cargar_estaciones() -> Vec<InfoEstacionCfg> {
-    let json = std::fs::read_to_string("app/estaciones.json")
+pub fn cargar_estaciones() -> Result<Vec<InfoEstacionCfg>, String> {
+    let json = match std::fs::read_to_string("app/estaciones.json")
         .or_else(|_| std::fs::read_to_string("estaciones.json"))
-        .unwrap_or_else(|_| panic!("No se pudo encontrar estaciones.json ni app/estaciones.json"));
-    serde_json::from_str(&json).unwrap()
+    {
+        Ok(j) => j,
+        Err(_) => return Err("No se pudo encontrar estaciones.json ni app/estaciones.json".to_string()),
+    };
+    match serde_json::from_str(&json) {
+        Ok(v) => Ok(v),
+        Err(e) => Err(format!("error parseando estaciones.json: {}", e)),
+    }
 }
 
 pub fn cargar_n_mas_cercanas(
@@ -25,7 +31,10 @@ pub fn cargar_n_mas_cercanas(
         .map(|e| (distancia(e.ubicacion, ubicacion), e))
         .collect();
 
-    con_dist.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    con_dist.sort_by(|a, b| match a.0.partial_cmp(&b.0) {
+        Some(ord) => ord,
+        None => std::cmp::Ordering::Equal,
+    });
     con_dist.into_iter().take(n).map(|(_, e)| e).collect()
 }
 

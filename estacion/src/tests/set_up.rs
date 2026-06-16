@@ -80,14 +80,14 @@ pub async fn levantar_sistema(est_id: u32, pagos_port: u16, app_port: u16, bully
 }
 
 pub async fn conectar(port: u16) -> (impl AsyncWriteExt + Unpin, impl AsyncBufReadExt + Unpin) {
-    let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let stream = TcpStream::connect(("127.0.0.1", port)).await.expect("fallo al conectar");
     let (r, w) = tokio::io::split(stream);
     (w, BufReader::new(r))
 }
 
 pub async fn mandar(w: &mut (impl AsyncWriteExt + Unpin), msg: &MsgApp) {
-    let json = serde_json::to_string(msg).unwrap();
-    w.write_all(format!("{}\n", json).as_bytes()).await.unwrap();
+    let json = serde_json::to_string(msg).expect("fallo serializando");
+    w.write_all(format!("{}\n", json).as_bytes()).await.expect("fallo al escribir");
 }
 
 pub async fn consultar_rol(port: u16) -> (bool, Option<u32>) {
@@ -100,12 +100,14 @@ pub async fn consultar_rol(port: u16) -> (bool, Option<u32>) {
 }
 
 pub async fn recibir(r: &mut (impl AsyncBufReadExt + Unpin)) -> RespEstacion {
-    let linea = timeout(Duration::from_secs(3), async {
-        r.lines().next_line().await
-    })
-    .await
-    .expect("timeout esperando respuesta de la estación")
-    .unwrap()
-    .unwrap();
-    serde_json::from_str(&linea).unwrap()
+    let linea = match timeout(Duration::from_secs(3), r.lines().next_line()).await {
+        Ok(Ok(Some(l))) => l,
+        Ok(Ok(None)) => { eprintln!("conexión cerrada por la estación"); std::process::exit(1); }
+        Ok(Err(e)) => { eprintln!("error de IO leyendo respuesta: {}", e); std::process::exit(1); }
+        Err(_) => { eprintln!("timeout esperando respuesta de la estación"); std::process::exit(1); }
+    };
+    match serde_json::from_str(&linea) {
+        Ok(resp) => resp,
+        Err(e) => { eprintln!("error deserializando respuesta: {}", e); std::process::exit(1); }
+    }
 }

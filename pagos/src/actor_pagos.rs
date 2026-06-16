@@ -121,7 +121,7 @@ impl Handler<Cobrar> for ActorPagos {
         };
         match self.autorizaciones.get(&token) {
             Some(_) => {
-                let auth = self.autorizaciones.remove(&token).unwrap();
+                let auth = self.autorizaciones.remove(&token).expect("token existia en get");
                 MessageResult(PagosResp::Ok { token, alquiler_id: auth.alquiler_id })
             }
             None => MessageResult(PagosResp::Rechazado { motivo: "token no encontrado".to_string(), alquiler_id: 0 }),
@@ -134,8 +134,7 @@ impl Handler<Revertir> for ActorPagos {
 
     fn handle(&mut self, msg: Revertir, _ctx: &mut Context<Self>) -> Self::Result {
         let alquiler_id = self.autorizaciones.remove(&msg.token)
-            .map(|a| a.alquiler_id)
-            .unwrap_or(0);
+            .map_or(0, |a| a.alquiler_id);
         MessageResult(PagosResp::Ok { token: msg.token, alquiler_id })
     }
 }
@@ -156,59 +155,59 @@ mod tests {
     #[actix::test]
     async fn preautorizar_duplicada_es_rechazada() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar(1)).await.unwrap();
-        let resp = actor.send(preautorizar(2)).await.unwrap(); // mismo user_id, distinto alquiler
+        actor.send(preautorizar(1)).await.expect("mailbox error");
+        let resp = actor.send(preautorizar(2)).await.expect("mailbox error"); // mismo user_id, distinto alquiler
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
     #[actix::test]
     async fn preautorizar_retorna_token() {
         let actor = ActorPagos::new().start();
-        let resp = actor.send(preautorizar(1)).await.unwrap();
+        let resp = actor.send(preautorizar(1)).await.expect("mailbox error");
         assert!(matches!(resp, PagosResp::Ok { token, .. } if token == "tok_1"));
     }
 
     #[actix::test]
     async fn commit_con_preautorizacion_valida() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar(2)).await.unwrap();
-        let resp = actor.send(Commit { alquiler_id: 2 }).await.unwrap();
+        actor.send(preautorizar(2)).await.expect("mailbox error");
+        let resp = actor.send(Commit { alquiler_id: 2 }).await.expect("mailbox error");
         assert!(matches!(resp, PagosResp::Ok { .. }));
     }
 
     #[actix::test]
     async fn commit_sin_preautorizacion_es_rechazado() {
         let actor = ActorPagos::new().start();
-        let resp = actor.send(Commit { alquiler_id: 999 }).await.unwrap();
+        let resp = actor.send(Commit { alquiler_id: 999 }).await.expect("mailbox error");
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
     #[actix::test]
     async fn cobrar_consume_el_token() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar(3)).await.unwrap();
-        actor.send(Commit { alquiler_id: 3 }).await.unwrap();
-        let resp = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.unwrap();
+        actor.send(preautorizar(3)).await.expect("mailbox error");
+        actor.send(Commit { alquiler_id: 3 }).await.expect("mailbox error");
+        let resp = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.expect("mailbox error");
         assert!(matches!(resp, PagosResp::Ok { .. }));
 
-        let resp2 = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.unwrap();
+        let resp2 = actor.send(Cobrar { token: Some("tok_3".to_string()), user_id: 1, monto_real: 80.0 }).await.expect("mailbox error");
         assert!(matches!(resp2, PagosResp::Rechazado { .. }));
     }
 
     #[actix::test]
     async fn cobrar_token_invalido_es_rechazado() {
         let actor = ActorPagos::new().start();
-        let resp = actor.send(Cobrar { token: Some("tok_inexistente".to_string()), user_id: 1, monto_real: 50.0 }).await.unwrap();
+        let resp = actor.send(Cobrar { token: Some("tok_inexistente".to_string()), user_id: 1, monto_real: 50.0 }).await.expect("mailbox error");
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
     #[actix::test]
     async fn revertir_elimina_la_autorizacion() {
         let actor = ActorPagos::new().start();
-        actor.send(preautorizar(4)).await.unwrap();
-        actor.send(Revertir { token: "tok_4".to_string() }).await.unwrap();
+        actor.send(preautorizar(4)).await.expect("mailbox error");
+        actor.send(Revertir { token: "tok_4".to_string() }).await.expect("mailbox error");
 
-        let resp = actor.send(Commit { alquiler_id: 4 }).await.unwrap();
+        let resp = actor.send(Commit { alquiler_id: 4 }).await.expect("mailbox error");
         assert!(matches!(resp, PagosResp::Rechazado { .. }));
     }
 
@@ -216,16 +215,16 @@ mod tests {
     async fn flujo_completo_preauth_commit_cobrar() {
         let actor = ActorPagos::new().start();
 
-        let pre = actor.send(preautorizar(5)).await.unwrap();
+        let pre = actor.send(preautorizar(5)).await.expect("mailbox error");
         let token = match pre {
             PagosResp::Ok { token, .. } => token,
             PagosResp::Rechazado { motivo, .. } => panic!("preautorizacion rechazada: {}", motivo),
         };
 
-        let commit = actor.send(Commit { alquiler_id: 5 }).await.unwrap();
+        let commit = actor.send(Commit { alquiler_id: 5 }).await.expect("mailbox error");
         assert!(matches!(commit, PagosResp::Ok { .. }));
 
-        let cobro = actor.send(Cobrar { token: Some(token), user_id: 1, monto_real: 75.0 }).await.unwrap();
+        let cobro = actor.send(Cobrar { token: Some(token), user_id: 1, monto_real: 75.0 }).await.expect("mailbox error");
         assert!(matches!(cobro, PagosResp::Ok { .. }));
     }
 }

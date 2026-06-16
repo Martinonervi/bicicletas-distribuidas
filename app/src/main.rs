@@ -12,7 +12,7 @@ use constants::CMD_CHANNEL_CAPACITY;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
-pub type AlquilerState = Option<(u32, Option<String>)>;
+pub type AlquilerState = Option<u32>;
 
 #[tokio::main]
 async fn main() {
@@ -41,8 +41,11 @@ async fn main() {
         _log_global.error("Error: <longitud> debe ser un número decimal válido.");
         std::process::exit(1);
     };
-
-    let estaciones = cargar_estaciones();
+    
+    let estaciones = match cargar_estaciones() {
+        Ok(e) => e,
+        Err(e) => { eprintln!("{}", e); std::process::exit(1); }
+    };
     let n = estaciones.len();
     let estaciones_ordenadas = cargar_n_mas_cercanas(estaciones, (lat, lon), n);
 

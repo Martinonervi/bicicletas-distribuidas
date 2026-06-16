@@ -7,8 +7,10 @@ use tokio::sync::mpsc;
 
 fn leer_linea() -> String {
     let mut input = String::new();
-    std::io::stdin().read_line(&mut input).unwrap();
-    input.trim().to_string()
+    match std::io::stdin().read_line(&mut input) {
+        Ok(_) => input.trim().to_string(),
+        Err(_) => String::new(),
+    }
 }
 
 pub fn run_interface_loop(
@@ -23,12 +25,12 @@ pub fn run_interface_loop(
         println!("2. Solicitar alquiler de bicicleta");
         println!("3. Devolver bicicleta activa");
         print!("> Elija una opción: ");
-        std::io::stdout().flush().unwrap();
+        let _ = std::io::stdout().flush();
 
         match leer_linea().as_str() {
             "1" => {
                 print!("Ingrese latitud de consulta: ");
-                std::io::stdout().flush().unwrap();
+                let _ = std::io::stdout().flush();
                 let lat_str = leer_linea();
                 let Ok(lat_c) = lat_str.parse::<f64>() else {
                     println!("Error: Latitud inválida.");
@@ -36,26 +38,33 @@ pub fn run_interface_loop(
                 };
 
                 print!("Ingrese longitud de consulta: ");
-                std::io::stdout().flush().unwrap();
+                let _ = std::io::stdout().flush();
                 let lon_str = leer_linea();
                 let Ok(lon_c) = lon_str.parse::<f64>() else {
                     println!("Error: Longitud inválida.");
                     continue;
                 };
 
-                *ubicacion_actual.lock().unwrap() = (lat_c, lon_c);
+                match ubicacion_actual.lock() {
+                    Ok(mut g) => *g = (lat_c, lon_c),
+                    Err(_) => continue,
+                }
                 let msg = MsgApp::ConsultarDisponibilidad { ubicacion: (lat_c, lon_c) };
                 if tx_cmd.blocking_send(msg).is_err() { break; }
 
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
             "2" => {
-                if alquiler_activo.lock().unwrap().is_some() {
+                let tiene_alquiler = match alquiler_activo.lock() {
+                    Ok(g) => g.is_some(),
+                    Err(_) => continue,
+                };
+                if tiene_alquiler {
                     println!("Ya tenés un alquiler en curso.");
                     continue;
                 }
                 print!("> Ingrese slot_id deseado de la estación actual: ");
-                std::io::stdout().flush().unwrap();
+                let _ = std::io::stdout().flush();
                 let slot_str = leer_linea();
                 let Ok(slot_id) = slot_str.parse::<u32>() else {
                     println!("Error: ID de slot inválido.");
@@ -67,10 +76,13 @@ pub fn run_interface_loop(
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
             "3" => {
-                let locked = alquiler_activo.lock().unwrap();
-                if let Some((bici_id, token_preauth)) = locked.as_ref() {
+                let locked = match alquiler_activo.lock() {
+                    Ok(g) => g,
+                    Err(_) => continue,
+                };
+                if locked.is_some() {
                     print!("> Ingrese slot_id de la estación donde dejarás la bici: ");
-                    std::io::stdout().flush().unwrap();
+                    let _ = std::io::stdout().flush();
                     drop(locked);
 
                     let slot_str = leer_linea();
@@ -79,15 +91,13 @@ pub fn run_interface_loop(
                         continue;
                     };
 
-                    let locked = alquiler_activo.lock().unwrap();
-                    if let Some((bici_id, token_preauth)) = locked.as_ref() {
-                        let msg = MsgApp::DevolverBici {
-                            user_id,
-                            bici_id: *bici_id,
-                            slot_id,
-                            token_preauth: token_preauth.clone(),
-                        };
+                    let locked = match alquiler_activo.lock() {
+                        Ok(g) => g,
+                        Err(_) => continue,
+                    };
+                    if let Some(bici_id) = *locked {
                         drop(locked);
+                        let msg = MsgApp::DevolverBici { user_id, bici_id, slot_id };
                         if tx_cmd.blocking_send(msg).is_err() { break; }
                     }
                 } else {

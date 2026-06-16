@@ -1,7 +1,7 @@
 use super::*;
 use crate::actor_conexion::EnviarRespuesta;
 use crate::actor_red::{CerrarConexionesPersistentes, EstablecerConexionesPersistentes, MsgRed};
-use actix::{Context, Handler};
+use actix::{AsyncContext, Context, Handler};
 use std::time::{Duration, Instant};
 use tipos::{BullyMsg, EstacionId, InfoEstacion, RespEstacion};
 

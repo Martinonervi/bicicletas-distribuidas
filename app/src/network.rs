@@ -39,43 +39,53 @@ pub async fn run_network_loop(
                         Ok(resp) => {
                             match resp {
                                 RespEstacion::DisponibilidadRes { mut estaciones } => {
-                                        let ub = *ubicacion_actual.lock().unwrap();
-                                        estaciones.sort_by(|a, b| {
-                                            distancia(a.ubicacion, ub)
-                                                .partial_cmp(&distancia(b.ubicacion, ub))
-                                                .unwrap()
-                                        });
-                                        println!("\n--- DISPONIBILIDAD DE ESTACIONES ---");
-                                        for e in &estaciones {
-                                            let dist = distancia(e.ubicacion, ub);
-                                            let mut bicis_ord = e.bicis_disponibles.clone();
-                                            bicis_ord.sort_by_key(|(slot_id, _)| *slot_id);
-                                            let bicis: Vec<String> = bicis_ord.iter()
-                                                .map(|(slot_id, bici_id)| format!("[slot {}: bici {}]", slot_id, bici_id))
-                                                .collect();
-                                            let bicis_str = if bicis.is_empty() { "sin bicis".to_string() } else { bicis.join(" ") };
-                                            println!("  Estación {} ({:.1} km) — {} | slots libres: {}", e.station_id, dist, bicis_str, e.slots_libres);
+                                    let ub = match ubicacion_actual.lock() {
+                                        Ok(g) => *g,
+                                        Err(_) => continue,
+                                    };
+                                    estaciones.sort_by(|a, b| {
+                                        match distancia(a.ubicacion, ub)
+                                            .partial_cmp(&distancia(b.ubicacion, ub))
+                                        {
+                                            Some(ord) => ord,
+                                            None => std::cmp::Ordering::Equal,
                                         }
-                                        println!("------------------------------------");
-                                        print!("> Elija una opción: ");
-                                        std::io::stdout().flush().unwrap();
+                                    });
+                                    println!("\n--- DISPONIBILIDAD DE ESTACIONES ---");
+                                    for e in &estaciones {
+                                        let dist = distancia(e.ubicacion, ub);
+                                        let mut bicis_ord = e.bicis_disponibles.clone();
+                                        bicis_ord.sort_by_key(|(slot_id, _)| *slot_id);
+                                        let bicis: Vec<String> = bicis_ord.iter()
+                                            .map(|(slot_id, bici_id)| format!("[slot {}: bici {}]", slot_id, bici_id))
+                                            .collect();
+                                        let bicis_str = if bicis.is_empty() { "sin bicis".to_string() } else { bicis.join(" ") };
+                                        println!("  Estación {} ({:.1} km) — {} | slots libres: {}", e.station_id, dist, bicis_str, e.slots_libres);
                                     }
-                                RespEstacion::AlquilerOk { bici_id, token_preauth } => {
-                                    println!("\nAlquiler confirmado. Bici: {}", bici_id);
-                                    *alquiler_activo.lock().unwrap() = Some((bici_id, Some(token_preauth)));
+                                    println!("------------------------------------");
                                     print!("> Elija una opción: ");
-                                    std::io::stdout().flush().unwrap();
+                                    let _ = std::io::stdout().flush();
+                                }
+                                RespEstacion::AlquilerOk { bici_id, .. } => {
+                                    println!("\nAlquiler confirmado. Bici: {}", bici_id);
+                                    if let Ok(mut guard) = alquiler_activo.lock() {
+                                        *guard = Some(bici_id);
+                                    }
+                                    print!("> Elija una opción: ");
+                                    let _ = std::io::stdout().flush();
                                 }
                                 RespEstacion::AlquilerError { motivo } => {
                                     println!("\nError de Alquiler: {}", motivo);
                                     print!("> Elija una opción: ");
-                                    std::io::stdout().flush().unwrap();
+                                    let _ = std::io::stdout().flush();
                                 }
                                 RespEstacion::DevolucionOk { monto } => {
                                     println!("\nDevolución procesada. Monto debitado: ${:.2}", monto);
-                                    *alquiler_activo.lock().unwrap() = None;
+                                    if let Ok(mut guard) = alquiler_activo.lock() {
+                                        *guard = None;
+                                    }
                                     print!("> Elija una opción: ");
-                                    std::io::stdout().flush().unwrap();
+                                    let _ = std::io::stdout().flush();
                                 }
                                 RespEstacion::RolRes { .. } => {}
                             }
@@ -90,9 +100,9 @@ pub async fn run_network_loop(
                 cmd_opt = rx_cmd.recv() => {
                     if let Some(cmd) = cmd_opt {
                         if client.enviar(&cmd).await.is_err() {
-                                println!("\nError al transmitir comando de red. Reconectando...");
-                                current_idx += 1;
-                                break;
+                            println!("\nError al transmitir comando de red. Reconectando...");
+                            current_idx += 1;
+                            break;
                         }
                     } else {
                         return;

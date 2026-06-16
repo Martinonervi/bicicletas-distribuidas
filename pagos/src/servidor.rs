@@ -16,11 +16,17 @@ enum MensajeTCP {
 
 pub async fn run(addr: &str) {
     let actor = ActorPagos::new().start();
-    let listener = TcpListener::bind(addr).await.unwrap();
+    let listener = match TcpListener::bind(addr).await {
+        Ok(l) => l,
+        Err(e) => { eprintln!("Error al escuchar en {}: {}", addr, e); return; }
+    };
     println!("Pagos escuchando en {}", addr);
 
     loop {
-        let (socket, peer) = listener.accept().await.unwrap();
+        let (socket, peer) = match listener.accept().await {
+            Ok(s) => s,
+            Err(e) => { eprintln!("Error aceptando conexión: {}", e); continue; }
+        };
         println!("Conexión de {:?}", peer);
         let actor = actor.clone();
         actix::spawn(async move {
@@ -33,7 +39,7 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
     let (reader, mut writer) = tokio::io::split(socket);
     let mut lineas = BufReader::new(reader).lines();
 
-    while let Some(linea) = lineas.next_line().await.unwrap() {
+    while let Ok(Some(linea)) = lineas.next_line().await {
         let mensaje: MensajeTCP = match serde_json::from_str(&linea) {
             Ok(m) => m,
             Err(e) => { eprintln!("Error deserializando: {}", e); continue; }
@@ -41,19 +47,19 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
 
         match mensaje {
             MensajeTCP::PreAutorizar { alquiler_id, user_id, monto } => {
-                let respuesta = actor.send(PreAutorizar { alquiler_id, user_id, monto }).await.unwrap();
-                let json = serde_json::to_string(&respuesta).unwrap();
-                writer.write_all(format!("{}\n", json).as_bytes()).await.unwrap();
+                let Ok(respuesta) = actor.send(PreAutorizar { alquiler_id, user_id, monto }).await else { break; };
+                let Ok(json) = serde_json::to_string(&respuesta) else { continue; };
+                if writer.write_all(format!("{}\n", json).as_bytes()).await.is_err() { break; }
             }
             MensajeTCP::Commit { alquiler_id } => {
-                actor.send(Commit { alquiler_id }).await.unwrap();
+                if actor.send(Commit { alquiler_id }).await.is_err() { break; }
             }
             MensajeTCP::Cobrar { token, user_id, monto_real } => {
-                actor.send(Cobrar { token, user_id, monto_real }).await.unwrap();
+                if actor.send(Cobrar { token, user_id, monto_real }).await.is_err() { break; }
                 println!("Cobro ${:.2}", monto_real);
             }
             MensajeTCP::Revertir { token } => {
-                actor.send(Revertir { token }).await.unwrap();
+                if actor.send(Revertir { token }).await.is_err() { break; }
             }
         };
     }
@@ -84,18 +90,20 @@ mod tests {
     }
 
     async fn conectar(port: u16) -> (impl AsyncWriteExt + Unpin, impl AsyncBufReadExt + Unpin) {
-        let stream = TcpStream::connect(format!("127.0.0.1:{}", port)).await.unwrap();
+        let stream = TcpStream::connect(format!("127.0.0.1:{}", port)).await.expect("fallo al conectar");
         let (r, w) = tokio::io::split(stream);
         (w, BufReader::new(r))
     }
 
     async fn mandar(writer: &mut (impl AsyncWriteExt + Unpin), json: &str) {
-        writer.write_all(format!("{}\n", json).as_bytes()).await.unwrap();
+        writer.write_all(format!("{}\n", json).as_bytes()).await.expect("fallo al escribir");
     }
 
     async fn recibir(reader: &mut (impl AsyncBufReadExt + Unpin)) -> String {
         timeout(Duration::from_secs(2), reader.lines().next_line())
-            .await.expect("timeout").unwrap().unwrap()
+            .await.expect("timeout")
+            .expect("error de IO")
+            .expect("conexión cerrada")
     }
 
     #[actix::test]

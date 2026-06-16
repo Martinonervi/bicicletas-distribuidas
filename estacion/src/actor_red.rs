@@ -325,6 +325,9 @@ impl Handler<MsgRed> for ActorRed {
 
     fn handle(&mut self, msg: MsgRed, ctx: &mut Context<Self>) {
         if self.offline.load(Ordering::Relaxed) {
+            if let MsgRed::Pagos(msg_pagos) = msg {
+                self.cola_pendiente.push(msg_pagos);
+            }
             return;
         }
         match msg {
@@ -338,7 +341,7 @@ impl Handler<MsgRed> for ActorRed {
                     let coord = self.coord_addr.clone();
                     let log = self.log_global.clone();
                     let red = ctx.address();
-                    
+
                     tokio::spawn(conectar_pagos(pagos_addr, coord, red, log));
                     self.cola_pendiente.push(msg_pagos);
                 }
@@ -400,7 +403,6 @@ impl Handler<CerrarConexionesPersistentes> for ActorRed {
 
 impl Handler<SetOffline> for ActorRed {
     type Result = ();
-
     fn handle(&mut self, msg: SetOffline, _ctx: &mut Context<Self>) {
         self.offline.store(msg.0, Ordering::Relaxed);
         self.coord_addr.do_send(RedOffline(msg.0));
@@ -410,9 +412,23 @@ impl Handler<SetOffline> for ActorRed {
         } else {
             if self.pagos_tx.is_some() {
                 self.coord_addr.do_send(PagosConectado);
+                let cola = std::mem::take(&mut self.cola_pendiente);
+                if let Some(tx) = self.pagos_tx.as_ref() {
+                    for queued in cola {
+                        let _ = tx.try_send(queued);
+                    }
+                }
+            } else if !self.cola_pendiente.is_empty() {
+                let pagos_addr = self.pagos_addr;
+                let coord = self.coord_addr.clone();
+                let red = _ctx.address();
+                let log = self.log_global.clone();
+
+                tokio::spawn(conectar_pagos(pagos_addr, coord, red, log));
             }
             self.coord_addr.do_send(EstacionOnline);
             self.log_global.info("Estación ONLINE");
         }
     }
 }
+

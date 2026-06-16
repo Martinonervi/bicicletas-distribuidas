@@ -129,6 +129,7 @@ async fn handle_conexion(socket: tokio::net::TcpStream, actor: actix::Addr<Actor
                     .await
                     .is_err()
                 {
+                    log_global.error("Error enviando Cobrar al actor de pagos");
                     break;
                 }
                 println!("Cobro ${:.2}", monto_real);

@@ -164,7 +164,7 @@ impl Handler<Cobrar> for ActorPagos {
 
     fn handle(&mut self, msg: Cobrar, _ctx: &mut Context<Self>) -> Self::Result {
         let Some(token) = msg.token else {
-            println!("Cobro directo user {} ${:.2}", msg.user_id, msg.monto_real);
+            println!("Pago offline de User {} con monto: ${:.2}", msg.user_id, msg.monto_real);
             return MessageResult(PagosResp::Ok {
                 token: String::new(),
                 alquiler_id: 0,

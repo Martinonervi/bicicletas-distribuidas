@@ -485,8 +485,6 @@ impl Actor for ActorCoordinador {
             self.slots.insert(*slot_id, addr);
         }
         self.iniciar_eleccion(ctx);
-        // ejecuta una vez
-        ctx.run_later(Duration::from_secs(4), |act, _| act.actualizar_estado());
         // ejecuta varias veces
         ctx.run_interval(Duration::from_secs(INTERVALO_MONITOR_SECS), |act, _| {
             act.monitorear_vencidos()

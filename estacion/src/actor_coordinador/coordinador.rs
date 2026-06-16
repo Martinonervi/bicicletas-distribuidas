@@ -249,6 +249,7 @@ impl ActorCoordinador {
             station_id: self.estacion_id,
             ubicacion: self.ubicacion,
             bicis_disponibles,
+            total_slots: self.slots_estado.len(),
             slots_libres,
             alquileres_activos: alquileres,
         }

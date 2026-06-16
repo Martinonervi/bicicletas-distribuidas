@@ -97,6 +97,8 @@ pub struct InfoEstacion {
     pub ubicacion: (f64, f64),
     /// Lista de slots con bici disponible para alquilar.
     pub bicis_disponibles: Vec<(SlotId, BiciId)>,
+    /// Total de slots de la estación.
+    pub total_slots: usize,
     /// Cantidad de slots libres para recibir devoluciones.
     pub slots_libres: usize,
     /// Alquileres activos: (bici_id, token, user_id, timestamp_inicio).

@@ -1,6 +1,7 @@
 use crate::AlquilerState;
 use crate::client::{Client, MsgApp, RespEstacion};
 use crate::config::{InfoEstacionCfg, distancia};
+use tipos::{BiciId, SlotId};
 use logger::Logger;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -92,11 +93,18 @@ pub async fn run_network_loop(
                                         let dist = distancia(e.ubicacion, ub);
                                         let mut bicis_ord = e.bicis_disponibles.clone();
                                         bicis_ord.sort_by_key(|(slot_id, _)| *slot_id);
-                                        let bicis: Vec<String> = bicis_ord.iter()
-                                            .map(|(slot_id, bici_id)| format!("[slot {}: bici {}]", slot_id, bici_id))
-                                            .collect();
-                                        let bicis_str = if bicis.is_empty() { "sin bicis".to_string() } else { bicis.join(" ") };
-                                        println!("  Estación {} ({:.1} km) — {} | slots libres: {}", e.station_id, dist, bicis_str, e.slots_libres);
+                                        println!("  Estación {} ({:.1} km) — slots libres: {}", e.station_id, dist, e.slots_libres);
+                                        let bicis_map: std::collections::HashMap<SlotId, BiciId> = bicis_ord.iter().cloned().collect();
+                                        let todos: Vec<SlotId> = (1..=(e.total_slots as u32)).collect();
+                                        for chunk in todos.chunks(5) {
+                                            let linea: Vec<String> = chunk.iter()
+                                                .map(|slot_id| match bicis_map.get(slot_id) {
+                                                    Some(bici_id) => format!("[slot {:>2}: bici {:>2}]", slot_id, bici_id),
+                                                    None => format!("[slot {:>2}:  libre  ]", slot_id),
+                                                })
+                                                .collect();
+                                            println!("    {}", linea.join("  "));
+                                        }
                                     }
                                     println!("------------------------------------");
                                     print!("> Elija una opción: ");

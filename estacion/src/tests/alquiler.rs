@@ -62,7 +62,6 @@ async fn devolucion_offline() {
             user_id: 1,
             bici_id,
             slot_id: 1,
-            token_preauth: None,
         },
     )
     .await;
@@ -181,13 +180,11 @@ async fn dos_devoluciones_simultaneas() {
         user_id: 1,
         bici_id: bici_id_1,
         slot_id: 1,
-        token_preauth: None,
     };
     let dev2 = MsgApp::DevolverBici {
         user_id: 2,
         bici_id: bici_id_2,
         slot_id: 2,
-        token_preauth: None,
     };
     tokio::join!(mandar(&mut w1, &dev1), mandar(&mut w2, &dev2));
 
@@ -240,13 +237,11 @@ async fn dos_devoluciones_mismo_slot_solo_una_gana() {
         user_id: 1,
         bici_id: bici_id_1,
         slot_id: 1,
-        token_preauth: None,
     };
     let dev2 = MsgApp::DevolverBici {
         user_id: 2,
         bici_id: bici_id_2,
         slot_id: 1,
-        token_preauth: None,
     };
     tokio::join!(mandar(&mut w1, &dev1), mandar(&mut w2, &dev2));
 
@@ -338,7 +333,6 @@ async fn alquiler_y_devolucion_completo() {
             user_id: 1,
             bici_id,
             slot_id: 1,
-            token_preauth: None,
         },
     )
     .await;
@@ -449,7 +443,6 @@ async fn devolucion_slot_ocupado() {
             user_id: 1,
             bici_id,
             slot_id: 2,
-            token_preauth: None,
         },
     )
     .await;
@@ -472,7 +465,6 @@ async fn devolucion_bici_sin_alquiler() {
             user_id: 1,
             bici_id: 100,
             slot_id: 1,
-            token_preauth: None,
         },
     )
     .await;
@@ -532,7 +524,6 @@ async fn alquiler_sin_pagos() {
             user_id: 1,
             bici_id,
             slot_id: 1,
-            token_preauth: None,
         },
     )
     .await;
@@ -619,7 +610,6 @@ async fn devolucion_actualiza_disponibilidad() {
             user_id: 1,
             bici_id,
             slot_id: 1,
-            token_preauth: None,
         },
     )
     .await;

@@ -35,7 +35,6 @@ async fn persistencia_tras_reinicio() {
             user_id: 1,
             bici_id,
             slot_id: 1,
-            token_preauth: None,
         },
     )
     .await;

@@ -7,9 +7,7 @@ use tracing_subscriber::prelude::*;
 static INIT: Once = Once::new();
 
 /// Logger global de la aplicación basado en `tracing`.
-pub struct Logger {
-    quiet: bool,
-}
+pub struct Logger;
 
 impl Logger {
     /// Vacía los archivos de log indicados al inicio de la sesión.
@@ -56,7 +54,7 @@ impl Logger {
                 .init();
         });
 
-        Logger { quiet }
+        Logger
     }
 
     /// Emite un mensaje de nivel INFO.

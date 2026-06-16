@@ -17,9 +17,11 @@ pub type AlquilerState = Option<u32>;
 
 #[tokio::main]
 async fn main() {
-    Logger::clear_session_logs(&["app.log"]);
-    let log_global = Arc::new(Logger::new("app.log", true, false));
     let args: Vec<String> = std::env::args().collect();
+    let quiet = args.contains(&"-q".to_string());
+
+    Logger::clear_session_logs(&["app.log"]);
+    let log_global = Arc::new(Logger::new("app.log", quiet));
 
     log_global.info("Iniciando aplicación de alquiler de bicicletas...");
 
@@ -84,7 +86,7 @@ async fn main() {
     });
 
     let log_global_in = log_global.clone();
-    
+
     let stdin_task = tokio::task::spawn_blocking(move || {
         interface::run_interface_loop(user_id, alquiler_activo, ubicacion_actual, tx_cmd, log_global_in);
     });

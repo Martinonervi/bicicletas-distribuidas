@@ -17,11 +17,13 @@ const CMD_BICI_DETECTADA: &str = "bici_detectada";
 ///
 /// # Retorna
 /// - [`EstacionConfig`]: configuración cargada desde el archivo.
-pub fn cargar_config() -> EstacionConfig {
-    Logger::clear_session_logs(&["estacion.log"]);
-    let log_global = Logger::new("estacion.log", true, false);
+pub fn cargar_config() -> (EstacionConfig, bool) {
 
     let args: Vec<String> = std::env::args().collect();
+    let quiet = args.contains(&"-q".to_string());
+
+    Logger::clear_session_logs(&["estacion.log"]);
+    let log_global = Logger::new("estacion.log", quiet);
     if args.len() < 2 {
         log_global.error("Uso: cargo run -- <config.json>");
         std::process::exit(1);
@@ -34,7 +36,7 @@ pub fn cargar_config() -> EstacionConfig {
         }
     };
     match serde_json::from_str(&contenido) {
-        Ok(cfg) => cfg,
+        Ok(cfg) => (cfg, quiet) ,
         Err(e) => {
             log_global.error(&format!("Error parseando config: {}", e));
             std::process::exit(1);
@@ -50,8 +52,8 @@ pub fn cargar_config() -> EstacionConfig {
 /// # Retorna
 /// - [`Addr<ActorCoordinador>`]: dirección del actor coordinador.
 /// - [`Addr<ActorRed>`]: dirección del actor de red.
-pub async fn levantar(cfg: EstacionConfig) -> (Addr<ActorCoordinador>, Addr<ActorRed>) {
-    let log_global = Arc::new(Logger::new("estacion.log", true, false));
+pub async fn levantar(cfg: EstacionConfig, quiet: bool) -> (Addr<ActorCoordinador>, Addr<ActorRed>) {
+    let log_global = Arc::new(Logger::new("estacion.log", quiet));
 
     let pagos_addr = match cfg.pagos_addr.parse() {
         Ok(addr) => addr,
@@ -91,8 +93,8 @@ pub async fn levantar(cfg: EstacionConfig) -> (Addr<ActorCoordinador>, Addr<Acto
 /// # Argumentos
 /// - `coord`: dirección del coordinador al que reenviar comandos.
 /// - `red`: dirección de la red para cambiar el estado online/offline.
-pub async fn escuchar_stdin(coord: Addr<ActorCoordinador>, red: Addr<ActorRed>) {
-    let log_global = Logger::new("estacion.log", true, false);
+pub async fn escuchar_stdin(coord: Addr<ActorCoordinador>, red: Addr<ActorRed>, quiet: bool) {
+    let log_global = Logger::new("estacion.log", quiet);
 
     println!("Comandos disponibles:");
     println!("  {}", CMD_OFFLINE);

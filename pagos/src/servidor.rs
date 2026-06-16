@@ -160,7 +160,7 @@ mod tests {
 
     async fn levantar_servidor(port: u16) {
         Logger::clear_session_logs(&["pagos.log"]);
-        let log_global = Arc::new(Logger::new("pagos.log", true, false));
+        let log_global = Arc::new(Logger::new("pagos.log", false));
         let addr = format!("127.0.0.1:{}", port);
 
         actix::spawn(async move {

@@ -56,7 +56,7 @@ pub async fn esperar_puerto(port: u16) {
 
 pub async fn levantar_pagos(pagos_port: u16) {
     let pagos_addr = format!("127.0.0.1:{}", pagos_port);
-    let log_global = Arc::new(Logger::new("estacion.log", true, false));
+    let log_global = Arc::new(Logger::new("estacion.log", false));
     actix::spawn(async move { pagos::run(&pagos_addr, log_global).await });
     esperar_puerto(pagos_port).await;
 }

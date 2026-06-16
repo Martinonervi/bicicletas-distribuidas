@@ -8,7 +8,6 @@ static INIT: Once = Once::new();
 
 /// Logger global de la aplicación basado en `tracing`.
 pub struct Logger {
-    verbose: bool,
     quiet: bool,
 }
 
@@ -24,7 +23,7 @@ impl Logger {
 
     /// Inicializa el logger con salida a archivo y stdout.
     /// Solo tiene efecto la primera vez que se llama (usa `Once` internamente).
-    pub fn new(log_file: &str, verbose: bool, quiet: bool) -> Self {
+    pub fn new(log_file: &str, quiet: bool) -> Self {
         INIT.call_once(|| {
             let file = File::options()
                 .append(true)
@@ -40,11 +39,9 @@ impl Logger {
                 .with_filter(LevelFilter::DEBUG);
 
             let stdout_filter = if quiet {
-                LevelFilter::OFF
-            } else if verbose {
-                LevelFilter::DEBUG
+                LevelFilter::ERROR
             } else {
-                LevelFilter::INFO
+                LevelFilter::DEBUG
             };
 
             let stdout_layer = tracing_subscriber::fmt::layer()
@@ -59,14 +56,12 @@ impl Logger {
                 .init();
         });
 
-        Logger { verbose, quiet }
+        Logger { quiet }
     }
-    
+
     /// Emite un mensaje de nivel INFO.
     pub fn info(&self, message: &str) {
-        if !self.quiet {
-            tracing::info!("{}", message);
-        }
+        tracing::info!("{}", message);
     }
 
     /// Emite un mensaje de nivel WARN.

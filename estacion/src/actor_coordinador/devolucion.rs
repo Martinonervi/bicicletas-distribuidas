@@ -49,18 +49,18 @@ impl Handler<BiciDetectada> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, msg: BiciDetectada, _ctx: &mut Context<Self>) {
         let Some(slot_addr) = self.slots.get(&msg.slot_id) else {
-            println!(
+            self.log_global.error(&format!(
                 "BiciDetectada: slot {} no existe en esta estación",
                 msg.slot_id
-            );
+            ));
             return;
         };
 
         if self.slots_estado.get(&msg.slot_id) != Some(&None) {
-            println!(
+            self.log_global.warning(&format!(
                 "BiciDetectada: slot {} ocupado, no se puede aceptar bici {}",
                 msg.slot_id, msg.bici_id
-            );
+            ));
             return;
         }
 
@@ -85,7 +85,7 @@ impl Handler<BiciDetectada> for ActorCoordinador {
             }
             self.actualizar_estado();
         } else {
-            println!("BiciDetectada: bici {} es cross-station", msg.bici_id);
+            println!("BiciDetectada: la bici {} es de otra estacion", msg.bici_id);
             self.actualizar_estado();
             self.procesar_devolucion_remota(msg.bici_id);
         }

@@ -1,11 +1,16 @@
 use super::*;
 use crate::actor_conexion::EnviarRespuesta;
 use crate::actor_red::{CerrarConexionesPersistentes, EstablecerConexionesPersistentes, MsgRed};
-use actix::{Context, Handler};
+use actix::{AsyncContext, Context, Handler};
 use std::time::{Duration, Instant};
 use tipos::{BullyMsg, EstacionId, InfoEstacion, RespEstacion};
 
 impl ActorCoordinador {
+    /// Envía un mensaje Bully a la estación con el ID indicado, si la conoce.
+    ///
+    /// # Argumentos
+    /// - `dest_id`: identificador de la estación destino.
+    /// - `msg`: mensaje Bully a enviar.
     pub fn enviar_bully(&self, dest_id: EstacionId, msg: BullyMsg) {
         if let Some(est) = self
             .estaciones_conocidas
@@ -19,11 +24,19 @@ impl ActorCoordinador {
         }
     }
 
+    /// Inicia una elección Bully: avisa a las estaciones mayores y, si no hay,
+    /// asume el liderazgo.
+    ///
+    /// # Argumentos
+    /// - `ctx`: contexto del actor, usado para programar el timeout de elección.
     pub fn iniciar_eleccion(&mut self, ctx: &mut Context<Self>) {
         if self.en_eleccion {
             return;
         }
-        println!("ESTACION {}: iniciando elección", self.estacion_id);
+        self.log_global.info(&format!(
+            "ESTACION {}: iniciando elección",
+            self.estacion_id
+        ));
         self.en_eleccion = true;
         let mayores: Vec<EstacionId> = self
             .estaciones_conocidas
@@ -51,8 +64,13 @@ impl ActorCoordinador {
         });
     }
 
+    /// Convierte esta estación en líder: anuncia el coordinador, abre conexiones
+    /// persistentes y atiende las consultas que quedaron pendientes.
     pub fn asumir_liderazgo(&mut self) {
-        println!("ESTACION {}: soy el nuevo líder", self.estacion_id);
+        self.log_global.info(&format!(
+            "ESTACION {}: soy el nuevo líder",
+            self.estacion_id
+        ));
         self.en_eleccion = false;
         self.rol_estacion = RolEstacion::Lider;
         let info = self.info_propia();
@@ -85,6 +103,12 @@ impl ActorCoordinador {
         }
     }
 
+    /// Procesa un mensaje `Election`: si el emisor es menor, responde `Ok` e inicia
+    /// su propia elección.
+    ///
+    /// # Argumentos
+    /// - `estacion_id`: identificador de la estación que inició la elección.
+    /// - `ctx`: contexto del actor.
     fn handle_election(&mut self, estacion_id: EstacionId, ctx: &mut Context<Self>) {
         if estacion_id < self.estacion_id {
             self.enviar_bully(
@@ -97,8 +121,16 @@ impl ActorCoordinador {
         }
     }
 
+    /// Procesa un mensaje `Coordinator`: registra al nuevo líder y le reenvía las
+    /// devoluciones y consultas que estaban pendientes.
+    ///
+    /// # Argumentos
+    /// - `lider_id`: identificador del nuevo líder.
     fn handle_coordinator(&mut self, lider_id: EstacionId) {
-        println!("ESTACION {}: nuevo líder es {}", self.estacion_id, lider_id);
+        self.log_global.info(&format!(
+            "ESTACION {}: nuevo líder es {}",
+            self.estacion_id, lider_id
+        ));
         self.en_eleccion = false;
         self.red_addr.do_send(CerrarConexionesPersistentes);
         self.rol_estacion = RolEstacion::Normal {
@@ -119,6 +151,11 @@ impl ActorCoordinador {
         }
     }
 
+    /// Procesa un `ActualizarEstado`: refresca el caché del líder y reintenta las
+    /// devoluciones que habían quedado sin dueño.
+    ///
+    /// # Argumentos
+    /// - `info`: estado actualizado de una estación.
     fn handle_actualizar_estado(&mut self, info: InfoEstacion) {
         self.cache_estaciones.insert(info.station_id, info);
         let pendientes = std::mem::take(&mut self.devoluciones_pendientes_lider);
@@ -127,6 +164,11 @@ impl ActorCoordinador {
         }
     }
 
+    /// Procesa una `ConsultarDisponibilidad`: si es líder, responde con el estado
+    /// de todas las estaciones del caché.
+    ///
+    /// # Argumentos
+    /// - `estacion_id`: identificador de la estación que consulta.
     fn handle_consultar_disponibilidad(&mut self, estacion_id: EstacionId) {
         let RolEstacion::Lider = self.rol_estacion else {
             return;
@@ -135,6 +177,11 @@ impl ActorCoordinador {
         self.enviar_bully(estacion_id, BullyMsg::RespDisponibilidad { estaciones });
     }
 
+    /// Procesa una `RespDisponibilidad`: actualiza el caché y responde a la consulta
+    /// pendiente del cliente.
+    ///
+    /// # Argumentos
+    /// - `estaciones`: estado de las estaciones recibido del líder.
     fn handle_resp_disponibilidad(&mut self, estaciones: Vec<InfoEstacion>) {
         for info in &estaciones {
             self.cache_estaciones.insert(info.station_id, info.clone());
@@ -146,6 +193,10 @@ impl ActorCoordinador {
         }
     }
 
+    /// Procesa una `DevolverBiciRemota`: si es líder, dispara el cobro de la bici.
+    ///
+    /// # Argumentos
+    /// - `bici_id`: bici devuelta en otra estación.
     fn handle_devolver_remota(&mut self, bici_id: tipos::BiciId) {
         let RolEstacion::Lider = self.rol_estacion else {
             return;
@@ -153,6 +204,12 @@ impl ActorCoordinador {
         self.lider_cobrar_remota(bici_id);
     }
 
+    /// Procesa un `AlquilerCerrado`: cierra el alquiler local, notifica al cliente
+    /// y actualiza el estado.
+    ///
+    /// # Argumentos
+    /// - `bici_id`: bici cuyo alquiler cerró el líder.
+    /// - `monto`: monto cobrado por el líder.
     fn handle_alquiler_cerrado(&mut self, bici_id: tipos::BiciId, monto: f64) {
         if let Some(alquiler) = self.alquileres_activos.remove(&bici_id) {
             self.estado_local.eliminar_alquiler(bici_id);

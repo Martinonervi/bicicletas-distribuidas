@@ -1,19 +1,16 @@
 use std::fs::File;
 use std::path::Path;
 use std::sync::Once;
-use tracing::Level;
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::prelude::*;
 
-// Es para que se ejecute solo una vez
 static INIT: Once = Once::new();
 
-pub struct Logger {
-    verbose: bool,
-    quiet: bool,
-}
+/// Logger global de la aplicación basado en `tracing`.
+pub struct Logger;
 
 impl Logger {
+    /// Vacía los archivos de log indicados al inicio de la sesión.
     pub fn clear_session_logs<P: AsRef<Path>>(files: &[P]) {
         for path in files {
             if let Ok(file) = File::create(path) {
@@ -22,7 +19,9 @@ impl Logger {
         }
     }
 
-    pub fn new(log_file: &str, verbose: bool, quiet: bool) -> Self {
+    /// Inicializa el logger con salida a archivo y stdout.
+    /// Solo tiene efecto la primera vez que se llama (usa `Once` internamente).
+    pub fn new(log_file: &str, quiet: bool) -> Self {
         INIT.call_once(|| {
             let file = File::options()
                 .append(true)
@@ -38,11 +37,9 @@ impl Logger {
                 .with_filter(LevelFilter::DEBUG);
 
             let stdout_filter = if quiet {
-                LevelFilter::OFF
-            } else if verbose {
-                LevelFilter::DEBUG
+                LevelFilter::ERROR
             } else {
-                LevelFilter::INFO
+                LevelFilter::DEBUG
             };
 
             let stdout_layer = tracing_subscriber::fmt::layer()
@@ -57,29 +54,33 @@ impl Logger {
                 .init();
         });
 
-        Logger {
-            verbose,
-            quiet,
-        }
+        Logger
     }
 
-    pub fn debug(&self, message: &str) {
-        if self.verbose && !self.quiet {
-            tracing::debug!("{}", message);
-        }
-    }
-
+    /// Emite un mensaje de nivel INFO.
     pub fn info(&self, message: &str) {
-        if !self.quiet {
-            tracing::info!("{}", message);
-        }
+        tracing::info!("{}", message);
     }
 
+    /// Emite un mensaje de nivel WARN.
     pub fn warning(&self, message: &str) {
         tracing::warn!("{}", message);
     }
 
+    /// Emite un mensaje de nivel ERROR.
     pub fn error(&self, message: &str) {
+        tracing::error!("{}", message);
+    }
+
+    /// Emite un mensaje de nivel WARN una linea debajo.
+    pub fn warning_ln(&self, message: &str) {
+        println!();
+        tracing::warn!("{}", message);
+    }
+
+    /// Emite un mensaje de nivel ERROR una linea debajo.
+    pub fn error_ln(&self, message: &str) {
+        println!();
         tracing::error!("{}", message);
     }
 }

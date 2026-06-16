@@ -26,6 +26,8 @@
   - [Commit de dos fases](#2-commit-de-dos-fases)
 - [Casos de interés](#casos-de-interés)
 - [Decisiones de diseño y alternativas consideradas](#decisiones-de-diseño-y-alternativas-consideradas)
+- [Cambios desde la primera entrega](#cambios-desde-la-primera-entrega)
+- [Ejecución](#ejecución)
 
 
 ---
@@ -727,4 +729,83 @@ El diseño original tenía un proceso servidor central independiente que manten�
 
 ---
 
+## Cambios desde la primera entrega
 
+Durante la implementación, algunos aspectos del diseño original evolucionaron. Se documentan acá los cambios de fondo; nombres de variables y campos de mensajes también cambiaron pero se omiten por ser detalles menores.
+
+**Relojes de Lamport / sincronización offline:**
+El cambio más significativo respecto al diseño original. Se proponía un mecanismo de `SyncEventos` con relojes de Lamport para reconciliar eventos de estaciones que volvían online, manteniendo un orden global consistente. Esto no se implementó: la complejidad de manejar eventos fuera de orden y la reconciliación de estados en conflicto superó el beneficio para el alcance del TP. En su lugar, al reconectarse una estación manda un `ActualizarEstado` con su snapshot actual al líder. Es una solución más simple que pierde consistencia ante conflictos offline simultáneos, pero cubre todos los casos del sistema en funcionamiento normal. Para manejar el caso donde el snapshot de la estación origen llega después de una devolución cross-station, el líder mantiene una cola `devoluciones_pendientes_lider`: si recibe una devolución pero todavía no tiene el alquiler en su caché, encola la bici y la procesa cuando llega el siguiente `ActualizarEstado` de esa estación.
+
+**`BullyMsg`** absorbió todos los mensajes entre estaciones:
+En el diseño original, la comunicación entre estaciones usaba mensajes separados según su propósito: disponibilidad, devoluciones cross-station, sincronización. En la implementación, todo se unificó en el enum BullyMsg, simplificando el ActorRed al tener un único punto de entrada y salida para toda la comunicación entre estaciones.
+
+**`StdinActor` reemplazado por función async:**
+El diseño modelaba el stdin como un actor con estado. En la implementación es una función async `escuchar_stdin` que corre en el hilo principal. La decisión fue pragmática: el stdin no necesita recibir mensajes ni mantener estado, solo leer y reenviar — un actor hubiera agregado complejidad sin beneficio. Además, los comandos disponibles son tres (`offline`, `online`, `bici_detectada <slot_id> <bici_id>`), no solo la detección de bici que describía el diseño original.
+
+**Cola de pagos offline:**
+El diseño original especificaba que el `ActorRed` debía encolar mensajes cuando no hay red. En la implementación, los mensajes a pagos se acumulan en `cola_pendiente` y se drenan al reconectarse — el cobro de una devolución offline no se pierde. Los mensajes Bully se descartan intencionalmente ya que al volver online se inicia una nueva elección de todas formas.
+
+**`app` y `pagos`:**
+El diseño original los describía a alto nivel. En la implementación, `pagos` es un actor actix que mantiene un `HashMap` de pre-autorizaciones con estado (`Pendiente` / `Confirmada`) y un timeout de 30 segundos por pre-autorización no confirmada. La `app` es más simple de lo especificado: no mantiene un struct `AlquilerActivo` con token y timestamp, sino solo el `bici_id` activo — es suficiente para identificar qué devolver.
+
+---
+
+## Ejecución
+
+### Levantar el sistema
+
+Abrir una terminal por proceso, en este orden:
+
+**Flag de logger:** todos los procesos aceptan `-q` (quiet) para reducir el output a solo errores. Sin la flag se muestran también warnings e info.
+
+**1. Servicio de pagos**
+```bash
+cargo run -p pagos
+cargo run -p pagos -- -q   # solo errores
+```
+
+**2. Estaciones** (una terminal por estación)
+```bash
+cargo run -p estacion -- estacion/src/config/est_01.json
+cargo run -p estacion -- estacion/src/config/est_02.json
+cargo run -p estacion -- estacion/src/config/est_03.json
+cargo run -p estacion -- estacion/src/config/est_04.json
+
+# con quiet:
+cargo run -p estacion -- estacion/src/config/est_01.json -q
+```
+
+La estación con el ID más alto asume el liderazgo inicial vía Bully.
+
+**3. App de usuario**
+```bash
+# cargo run -p app -- <user_id> <latitud> <longitud>
+cargo run -p app -- 1 0.0 0.0
+cargo run -p app -- 1 0.0 0.0 -q   # solo errores
+```
+
+### Comandos disponibles por stdin en cada estación
+
+| Comando | Descripción |
+|---|---|
+| `offline` | Simula pérdida de conectividad |
+| `online` | Recupera la conectividad |
+| `bici_detectada <slot_id> <bici_id>` | Simula una bici acercándose físicamente al slot |
+
+### Opciones disponibles en la app
+
+Una vez iniciada, la app muestra un menú interactivo:
+
+| Opción | Descripción                                                                     |
+|---|---------------------------------------------------------------------------------|
+| `1` | Consultar disponibilidad de estaciones cercanas (luego pide latitud y longitud) |
+| `2` | Alquilar una bici (solicita slot_id)                                            |
+| `3` | Devolver la bici activa (solicita slot_id destino)                              |
+
+### Correr los tests
+
+```bash
+cargo test
+```
+
+---

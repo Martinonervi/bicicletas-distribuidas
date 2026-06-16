@@ -1,21 +1,37 @@
-use crate::client::MsgApp;
 use crate::AlquilerState;
+use crate::client::MsgApp;
 use crate::constants::INTERFACE_WAIT_DURATION;
-use std::sync::{Arc, Mutex};
+use logger::Logger;
 use std::io::Write;
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
+/// Lee una línea de stdin y la devuelve sin espacios en los extremos.
+///
+/// # Retorna
+/// - [`String`]: la línea leída, o una cadena vacía si falla la lectura.
 fn leer_linea() -> String {
     let mut input = String::new();
-    std::io::stdin().read_line(&mut input).unwrap();
-    input.trim().to_string()
+    match std::io::stdin().read_line(&mut input) {
+        Ok(_) => input.trim().to_string(),
+        Err(_) => String::new(),
+    }
 }
 
+/// Bucle de la interfaz de consola: muestra el menú y envía los comandos del usuario.
+///
+/// # Argumentos
+/// - `user_id`: identificador del usuario de esta sesión.
+/// - `alquiler_activo`: estado compartido del alquiler en curso.
+/// - `ubicacion_actual`: ubicación compartida del usuario.
+/// - `tx_cmd`: canal por el que se envían los comandos a la tarea de red.
+/// - 'log_global': logger global en app.
 pub fn run_interface_loop(
     user_id: u32,
     alquiler_activo: Arc<Mutex<AlquilerState>>,
     ubicacion_actual: Arc<Mutex<(f64, f64)>>,
     tx_cmd: mpsc::Sender<MsgApp>,
+    log_global: Arc<Logger>,
 ) {
     loop {
         println!("\nMenú Principal:");
@@ -23,80 +39,99 @@ pub fn run_interface_loop(
         println!("2. Solicitar alquiler de bicicleta");
         println!("3. Devolver bicicleta activa");
         print!("> Elija una opción: ");
-        std::io::stdout().flush().unwrap();
+        let _ = std::io::stdout().flush();
 
         match leer_linea().as_str() {
             "1" => {
                 print!("Ingrese latitud de consulta: ");
-                std::io::stdout().flush().unwrap();
+                let _ = std::io::stdout().flush();
                 let lat_str = leer_linea();
                 let Ok(lat_c) = lat_str.parse::<f64>() else {
-                    println!("Error: Latitud inválida.");
+                    log_global.error_ln("Error: Latitud inválida.");
                     continue;
                 };
 
                 print!("Ingrese longitud de consulta: ");
-                std::io::stdout().flush().unwrap();
+                let _ = std::io::stdout().flush();
                 let lon_str = leer_linea();
                 let Ok(lon_c) = lon_str.parse::<f64>() else {
-                    println!("Error: Longitud inválida.");
+                    log_global.error_ln("Error: Longitud inválida.");
                     continue;
                 };
 
-                *ubicacion_actual.lock().unwrap() = (lat_c, lon_c);
-                let msg = MsgApp::ConsultarDisponibilidad { ubicacion: (lat_c, lon_c) };
-                if tx_cmd.blocking_send(msg).is_err() { break; }
+                match ubicacion_actual.lock() {
+                    Ok(mut g) => *g = (lat_c, lon_c),
+                    Err(_) => continue,
+                }
+                let msg = MsgApp::ConsultarDisponibilidad {
+                    ubicacion: (lat_c, lon_c),
+                };
+                if tx_cmd.blocking_send(msg).is_err() {
+                    break;
+                }
 
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
             "2" => {
-                if alquiler_activo.lock().unwrap().is_some() {
+                let tiene_alquiler = match alquiler_activo.lock() {
+                    Ok(g) => g.is_some(),
+                    Err(_) => continue,
+                };
+                if tiene_alquiler {
                     println!("Ya tenés un alquiler en curso.");
                     continue;
                 }
                 print!("> Ingrese slot_id deseado de la estación actual: ");
-                std::io::stdout().flush().unwrap();
+                let _ = std::io::stdout().flush();
                 let slot_str = leer_linea();
                 let Ok(slot_id) = slot_str.parse::<u32>() else {
-                    println!("Error: ID de slot inválido.");
+                    log_global.error_ln("Error: ID de slot inválido.");
                     continue;
                 };
 
                 let msg = MsgApp::SolicitarAlquiler { user_id, slot_id };
-                if tx_cmd.blocking_send(msg).is_err() { break; }
+                if tx_cmd.blocking_send(msg).is_err() {
+                    break;
+                }
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
             "3" => {
-                let locked = alquiler_activo.lock().unwrap();
-                if let Some((bici_id, token_preauth, inicio)) = locked.as_ref() {
+                let locked = match alquiler_activo.lock() {
+                    Ok(g) => g,
+                    Err(_) => continue,
+                };
+                if locked.is_some() {
                     print!("> Ingrese slot_id de la estación donde dejarás la bici: ");
-                    std::io::stdout().flush().unwrap();
+                    let _ = std::io::stdout().flush();
                     drop(locked);
 
                     let slot_str = leer_linea();
                     let Ok(slot_id) = slot_str.parse::<u32>() else {
-                        println!("Error: ID de slot inválido.");
+                        log_global.error_ln("Error: ID de slot inválido.");
                         continue;
                     };
 
-                    let locked = alquiler_activo.lock().unwrap();
-                    if let Some((bici_id, token_preauth, inicio)) = locked.as_ref() {
+                    let locked = match alquiler_activo.lock() {
+                        Ok(g) => g,
+                        Err(_) => continue,
+                    };
+                    if let Some(bici_id) = *locked {
+                        drop(locked);
                         let msg = MsgApp::DevolverBici {
                             user_id,
-                            bici_id: *bici_id,
+                            bici_id,
                             slot_id,
-                            inicio: inicio.clone(),
-                            token_preauth: token_preauth.clone()
                         };
-                        drop(locked);
-                        if tx_cmd.blocking_send(msg).is_err() { break; }
+                        if tx_cmd.blocking_send(msg).is_err() {
+                            break;
+                        }
                     }
                 } else {
                     println!("No registrás ningún alquiler activo en la app.");
                 }
                 std::thread::sleep(INTERFACE_WAIT_DURATION);
             }
-            _ => println!("Selección inválida, intente de nuevo."),
+            _ => log_global.error_ln("Selección inválida, intente de nuevo."),
         }
     }
 }

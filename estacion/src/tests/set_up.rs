@@ -3,6 +3,8 @@ use super::init::levantar;
 pub use crate::config::SlotConfig;
 use crate::{actor_coordinador, config};
 pub use actix::Addr;
+use logger::Logger;
+use std::sync::Arc;
 pub use tipos::{MsgApp, RespEstacion};
 pub use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 pub use tokio::net::TcpStream;
@@ -54,14 +56,15 @@ pub async fn esperar_puerto(port: u16) {
 
 pub async fn levantar_pagos(pagos_port: u16) {
     let pagos_addr = format!("127.0.0.1:{}", pagos_port);
-    actix::spawn(async move { pagos::run(&pagos_addr).await });
+    let log_global = Arc::new(Logger::new("estacion.log", false));
+    actix::spawn(async move { pagos::run(&pagos_addr, log_global).await });
     esperar_puerto(pagos_port).await;
 }
 
 pub async fn levantar_estacion(cfg: EstacionConfig) -> Addr<actor_coordinador::ActorCoordinador> {
     let _ = std::fs::remove_file(format!("estacion/estado_est_{}.json", cfg.estacion_id));
     let app_port = cfg.puerto_app;
-    let (coord, _) = levantar(cfg).await;
+    let (coord, _) = levantar(cfg, true).await;
     esperar_puerto(app_port).await;
     coord
 }
@@ -80,14 +83,18 @@ pub async fn levantar_sistema(est_id: u32, pagos_port: u16, app_port: u16, bully
 }
 
 pub async fn conectar(port: u16) -> (impl AsyncWriteExt + Unpin, impl AsyncBufReadExt + Unpin) {
-    let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let stream = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("fallo al conectar");
     let (r, w) = tokio::io::split(stream);
     (w, BufReader::new(r))
 }
 
 pub async fn mandar(w: &mut (impl AsyncWriteExt + Unpin), msg: &MsgApp) {
-    let json = serde_json::to_string(msg).unwrap();
-    w.write_all(format!("{}\n", json).as_bytes()).await.unwrap();
+    let json = serde_json::to_string(msg).expect("fallo serializando");
+    w.write_all(format!("{}\n", json).as_bytes())
+        .await
+        .expect("fallo al escribir");
 }
 
 pub async fn consultar_rol(port: u16) -> (bool, Option<u32>) {
@@ -100,12 +107,26 @@ pub async fn consultar_rol(port: u16) -> (bool, Option<u32>) {
 }
 
 pub async fn recibir(r: &mut (impl AsyncBufReadExt + Unpin)) -> RespEstacion {
-    let linea = timeout(Duration::from_secs(3), async {
-        r.lines().next_line().await
-    })
-    .await
-    .expect("timeout esperando respuesta de la estación")
-    .unwrap()
-    .unwrap();
-    serde_json::from_str(&linea).unwrap()
+    let linea = match timeout(Duration::from_secs(3), r.lines().next_line()).await {
+        Ok(Ok(Some(l))) => l,
+        Ok(Ok(None)) => {
+            eprintln!("conexión cerrada por la estación");
+            std::process::exit(1);
+        }
+        Ok(Err(e)) => {
+            eprintln!("error de IO leyendo respuesta: {}", e);
+            std::process::exit(1);
+        }
+        Err(_) => {
+            eprintln!("timeout esperando respuesta de la estación");
+            std::process::exit(1);
+        }
+    };
+    match serde_json::from_str(&linea) {
+        Ok(resp) => resp,
+        Err(e) => {
+            eprintln!("error deserializando respuesta: {}", e);
+            std::process::exit(1);
+        }
+    }
 }

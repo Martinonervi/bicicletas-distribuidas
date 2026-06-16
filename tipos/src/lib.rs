@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 pub type EstacionId = u32;
 pub type SlotId = u32;
@@ -8,9 +8,10 @@ pub type UserId = u32;
 
 pub const ALQUILERES_POR_ESTACION: AlquilerId = 100;
 pub const TIMEOUT_ALQUILER_SECS: u64 = 10; //3600; // 1 hora
-pub const INTERVALO_MONITOR_SECS: u64 = 5;  // chequeo cada 1 minuto
-pub const TARIFA_POR_MINUTO: f64 = 1.0;      // $1 por minuto
-pub const PENALIDAD_ROBO: f64 = 500.0;       // monto fijo si vence el alquiler
+pub const INTERVALO_MONITOR_SECS: u64 = 5; // chequeo cada 1 minuto
+pub const TARIFA_POR_MINUTO: f64 = 1.0; // $1 por minuto
+pub const PENALIDAD_ROBO: f64 = 500.0; // monto fijo si vence el alquiler
+pub const MONTO_PREAUTH: f64 = 100.0; // hold en tarjeta al iniciar alquiler
 
 // app serializa y manda
 // estacion (actorConexion) deserializa y manda a coordinador
@@ -19,7 +20,7 @@ pub const PENALIDAD_ROBO: f64 = 500.0;       // monto fijo si vence el alquiler
 pub enum MsgApp {
     ConsultarDisponibilidad { ubicacion: (f64, f64) },
     SolicitarAlquiler { user_id: UserId, slot_id: SlotId },
-    DevolverBici { user_id: UserId, bici_id: BiciId, slot_id: SlotId, inicio: String, token_preauth: Option<String> },
+    DevolverBici { user_id: UserId, bici_id: BiciId, slot_id: SlotId, token_preauth: Option<String> },
     ConsultarRol,
 }
 
@@ -27,7 +28,7 @@ pub enum MsgApp {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "tipo")]
 pub enum RespEstacion {
-    AlquilerOk { bici_id: BiciId, token_preauth: String, inicio: String },
+    AlquilerOk { bici_id: BiciId, token_preauth: String },
     AlquilerError { motivo: String },
     DevolucionOk { monto: f64 },
     DisponibilidadRes { estaciones: Vec<InfoEstacion> },

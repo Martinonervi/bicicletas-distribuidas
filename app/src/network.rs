@@ -60,9 +60,9 @@ pub async fn run_network_loop(
                                         print!("> Elija una opción: ");
                                         std::io::stdout().flush().unwrap();
                                     }
-                                RespEstacion::AlquilerOk { bici_id, token_preauth, inicio } => {
-                                    println!("\nAlquiler confirmado. Bici: {} | Inicio: {}", bici_id, inicio);
-                                    *alquiler_activo.lock().unwrap() = Some((bici_id, Some(token_preauth), inicio));
+                                RespEstacion::AlquilerOk { bici_id, token_preauth } => {
+                                    println!("\nAlquiler confirmado. Bici: {}", bici_id);
+                                    *alquiler_activo.lock().unwrap() = Some((bici_id, Some(token_preauth)));
                                     print!("> Elija una opción: ");
                                     std::io::stdout().flush().unwrap();
                                 }

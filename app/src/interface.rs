@@ -68,7 +68,7 @@ pub fn run_interface_loop(
             }
             "3" => {
                 let locked = alquiler_activo.lock().unwrap();
-                if let Some((bici_id, token_preauth, inicio)) = locked.as_ref() {
+                if let Some((bici_id, token_preauth)) = locked.as_ref() {
                     print!("> Ingrese slot_id de la estación donde dejarás la bici: ");
                     std::io::stdout().flush().unwrap();
                     drop(locked);
@@ -80,13 +80,12 @@ pub fn run_interface_loop(
                     };
 
                     let locked = alquiler_activo.lock().unwrap();
-                    if let Some((bici_id, token_preauth, inicio)) = locked.as_ref() {
+                    if let Some((bici_id, token_preauth)) = locked.as_ref() {
                         let msg = MsgApp::DevolverBici {
                             user_id,
                             bici_id: *bici_id,
                             slot_id,
-                            inicio: inicio.clone(),
-                            token_preauth: token_preauth.clone()
+                            token_preauth: token_preauth.clone(),
                         };
                         drop(locked);
                         if tx_cmd.blocking_send(msg).is_err() { break; }

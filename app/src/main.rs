@@ -12,7 +12,7 @@ use constants::CMD_CHANNEL_CAPACITY;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
-pub type AlquilerState = Option<(u32, Option<String>, String)>;
+pub type AlquilerState = Option<(u32, Option<String>)>;
 
 #[tokio::main]
 async fn main() {

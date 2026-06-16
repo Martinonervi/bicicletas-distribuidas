@@ -4,5 +4,6 @@ members = [
     "app",
     "estacion",
     "tipos",
+    "logger"
 ]
 resolver = "2"

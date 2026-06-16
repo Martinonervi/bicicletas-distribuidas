@@ -1,0 +1,31 @@
+{
+  "estacion_id": 8,
+  "ubicacion": [8.0, 8.0],
+  "puerto_app": 9008,
+  "puerto_estaciones": 9108,
+  "pagos_addr": "127.0.0.1:8081",
+  "slots": [
+    { "slot_id": 1,  "bici_id": 101 },
+    { "slot_id": 2,  "bici_id": 102 },
+    { "slot_id": 3,  "bici_id": 103 },
+    { "slot_id": 4,  "bici_id": 104 },
+    { "slot_id": 5,  "bici_id": 105 },
+    { "slot_id": 6,  "bici_id": 106 },
+    { "slot_id": 7,  "bici_id": 107 },
+    { "slot_id": 8,  "bici_id": 108 },
+    { "slot_id": 9,  "bici_id": 109 },
+    { "slot_id": 10, "bici_id": 110 },
+    { "slot_id": 11, "bici_id": 111 },
+    { "slot_id": 12, "bici_id": 112 },
+    { "slot_id": 13, "bici_id": 113 }
+  ],
+  "estaciones": [
+    { "estacion_id": 1, "addr": "127.0.0.1:9101" },
+    { "estacion_id": 2, "addr": "127.0.0.1:9102" },
+    { "estacion_id": 3, "addr": "127.0.0.1:9103" },
+    { "estacion_id": 4, "addr": "127.0.0.1:9104" },
+    { "estacion_id": 5, "addr": "127.0.0.1:9105" },
+    { "estacion_id": 6, "addr": "127.0.0.1:9106" },
+    { "estacion_id": 7, "addr": "127.0.0.1:9107" }
+  ]
+}

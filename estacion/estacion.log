@@ -1,0 +1,724 @@
+2026-06-16T15:45:18.465389Z  INFO Pagos escuchando en 127.0.0.1:18171
+2026-06-16T15:45:18.465389Z  INFO Pagos escuchando en 127.0.0.1:18100
+2026-06-16T15:45:18.465411Z  INFO Pagos escuchando en 127.0.0.1:18092
+2026-06-16T15:45:18.465423Z  INFO Pagos escuchando en 127.0.0.1:18091
+2026-06-16T15:45:18.465431Z  INFO Pagos escuchando en 127.0.0.1:18185
+2026-06-16T15:45:18.465435Z  INFO Pagos escuchando en 127.0.0.1:18101
+2026-06-16T15:45:18.465438Z  INFO Pagos escuchando en 127.0.0.1:18106
+2026-06-16T15:45:18.466012Z  INFO Escuchando bully en puerto 19260
+2026-06-16T15:45:18.466248Z ERROR No se pudo conectar a pagos: Connection refused (os error 61)
+2026-06-16T15:45:18.567174Z  INFO Conexión de 127.0.0.1:56917
+2026-06-16T15:45:18.567425Z  INFO Escuchando bully en puerto 19191
+2026-06-16T15:45:18.567177Z  INFO Conexión de 127.0.0.1:56918
+2026-06-16T15:45:18.567579Z  INFO Escuchando bully en puerto 19202
+2026-06-16T15:45:18.567630Z  WARN Conexión cerrada
+2026-06-16T15:45:18.567656Z  WARN Conexión cerrada
+2026-06-16T15:45:18.567703Z  INFO Conexión de 127.0.0.1:56921
+2026-06-16T15:45:18.567712Z  INFO Conexión de 127.0.0.1:56922
+2026-06-16T15:45:18.567801Z  INFO ESTACION 100: pagos conectado
+2026-06-16T15:45:18.567801Z  INFO ESTACION 91: pagos conectado
+2026-06-16T15:45:18.567999Z  INFO Conexión de 127.0.0.1:56923
+2026-06-16T15:45:18.568057Z  INFO Conexión de 127.0.0.1:56924
+2026-06-16T15:45:18.568108Z  INFO Conexión de 127.0.0.1:56925
+2026-06-16T15:45:18.568122Z  INFO Escuchando bully en puerto 19271
+2026-06-16T15:45:18.568204Z  WARN Conexión cerrada
+2026-06-16T15:45:18.568243Z  INFO Escuchando bully en puerto 19203
+2026-06-16T15:45:18.568279Z  INFO Escuchando bully en puerto 19208
+2026-06-16T15:45:18.568352Z  INFO Conexión de 127.0.0.1:56931
+2026-06-16T15:45:18.568500Z  WARN Conexión cerrada
+2026-06-16T15:45:18.568513Z  INFO ESTACION 171: pagos conectado
+2026-06-16T15:45:18.568527Z  WARN Conexión cerrada
+2026-06-16T15:45:18.568652Z  INFO Conexión de 127.0.0.1:56933
+2026-06-16T15:45:18.568711Z  INFO Conexión de 127.0.0.1:56926
+2026-06-16T15:45:18.568783Z  INFO Conexión de 127.0.0.1:56932
+2026-06-16T15:45:18.568796Z  INFO Conexión de 127.0.0.1:56927
+2026-06-16T15:45:18.568922Z  INFO ESTACION 101: pagos conectado
+2026-06-16T15:45:18.568906Z  INFO ESTACION 106: pagos conectado
+2026-06-16T15:45:18.569164Z  INFO Escuchando bully en puerto 19192
+2026-06-16T15:45:18.569206Z  INFO Escuchando bully en puerto 19285
+2026-06-16T15:45:18.569341Z  WARN Conexión cerrada
+2026-06-16T15:45:18.569351Z  WARN Conexión cerrada
+2026-06-16T15:45:18.569373Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:18.569391Z  INFO Conexión de 127.0.0.1:56938
+2026-06-16T15:45:18.569418Z  INFO Conexión de 127.0.0.1:56937
+2026-06-16T15:45:18.569448Z  INFO ESTACION 185: pagos conectado
+2026-06-16T15:45:18.569479Z  INFO ESTACION 92: pagos conectado
+2026-06-16T15:45:18.669904Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:18.669904Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:18.669904Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:18.670224Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:18.670254Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:18.671263Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:18.671278Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.076788Z ERROR No se pudo conectar a pagos: Connection refused (os error 61)
+2026-06-16T15:45:19.078661Z  INFO Pagos escuchando en 127.0.0.1:18186
+2026-06-16T15:45:19.172787Z  WARN Estación OFFLINE
+2026-06-16T15:45:19.172944Z  WARN ESTACION 185: pagos desconectado
+2026-06-16T15:45:19.173621Z  INFO Pagos escuchando en 127.0.0.1:18097
+2026-06-16T15:45:19.173621Z  INFO Pagos escuchando en 127.0.0.1:18099
+2026-06-16T15:45:19.175909Z  INFO Pagos escuchando en 127.0.0.1:18176
+2026-06-16T15:45:19.176001Z  INFO Pagos escuchando en 127.0.0.1:18174
+2026-06-16T15:45:19.176092Z  INFO Pagos escuchando en 127.0.0.1:18170
+2026-06-16T15:45:19.177587Z  INFO Pagos escuchando en 127.0.0.1:18093
+2026-06-16T15:45:19.180974Z  INFO Escuchando bully en puerto 19286
+2026-06-16T15:45:19.181180Z  INFO Conexión de 127.0.0.1:56963
+2026-06-16T15:45:19.181256Z  INFO Conexión de 127.0.0.1:56965
+2026-06-16T15:45:19.181343Z  WARN Conexión cerrada
+2026-06-16T15:45:19.181484Z  INFO ESTACION 186: pagos conectado
+2026-06-16T15:45:19.276535Z  INFO Escuchando bully en puerto 19198
+2026-06-16T15:45:19.276535Z  INFO Escuchando bully en puerto 19201
+2026-06-16T15:45:19.276976Z  INFO Conexión de 127.0.0.1:56967
+2026-06-16T15:45:19.277090Z  INFO Conexión de 127.0.0.1:56968
+2026-06-16T15:45:19.277126Z  INFO Conexión de 127.0.0.1:56971
+2026-06-16T15:45:19.277235Z  INFO Conexión de 127.0.0.1:56972
+2026-06-16T15:45:19.277306Z  WARN Conexión cerrada
+2026-06-16T15:45:19.277733Z  WARN Conexión cerrada
+2026-06-16T15:45:19.277837Z  INFO ESTACION 99: pagos conectado
+2026-06-16T15:45:19.277908Z  INFO ESTACION 97: pagos conectado
+2026-06-16T15:45:19.278686Z  INFO Conexión de 127.0.0.1:56973
+2026-06-16T15:45:19.278767Z  INFO Conexión de 127.0.0.1:56974
+2026-06-16T15:45:19.278927Z  INFO Escuchando bully en puerto 19274
+2026-06-16T15:45:19.278962Z  INFO Escuchando bully en puerto 19276
+2026-06-16T15:45:19.279062Z  WARN Conexión cerrada
+2026-06-16T15:45:19.279113Z  WARN Conexión cerrada
+2026-06-16T15:45:19.279177Z  INFO Conexión de 127.0.0.1:56977
+2026-06-16T15:45:19.279232Z  INFO Conexión de 127.0.0.1:56979
+2026-06-16T15:45:19.279325Z  INFO ESTACION 176: pagos conectado
+2026-06-16T15:45:19.279182Z  INFO Conexión de 127.0.0.1:56978
+2026-06-16T15:45:19.279377Z  INFO Escuchando bully en puerto 19270
+2026-06-16T15:45:19.279570Z  INFO ESTACION 174: pagos conectado
+2026-06-16T15:45:19.279576Z  WARN Conexión cerrada
+2026-06-16T15:45:19.279691Z  INFO Conexión de 127.0.0.1:56981
+2026-06-16T15:45:19.279788Z  INFO ESTACION 170: pagos conectado
+2026-06-16T15:45:19.279820Z  INFO Conexión de 127.0.0.1:56982
+2026-06-16T15:45:19.279955Z  INFO Pagos escuchando en 127.0.0.1:18175
+2026-06-16T15:45:19.280025Z  INFO Escuchando bully en puerto 19193
+2026-06-16T15:45:19.280156Z  WARN Conexión cerrada
+2026-06-16T15:45:19.280243Z  INFO Conexión de 127.0.0.1:56985
+2026-06-16T15:45:19.280340Z  INFO ESTACION 93: pagos conectado
+2026-06-16T15:45:19.284225Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.379862Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.379862Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.381232Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.381910Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.381966Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.382026Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.382211Z  INFO Escuchando bully en puerto 19275
+2026-06-16T15:45:19.382476Z  INFO Conexión de 127.0.0.1:56990
+2026-06-16T15:45:19.382575Z  INFO Conexión de 127.0.0.1:56995
+2026-06-16T15:45:19.382715Z  WARN Conexión cerrada
+2026-06-16T15:45:19.382925Z  INFO ESTACION 175: pagos conectado
+2026-06-16T15:45:19.485020Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:19.788019Z  WARN Estación OFFLINE
+2026-06-16T15:45:19.788127Z  WARN ESTACION 186: pagos desconectado
+2026-06-16T15:45:19.886171Z  INFO Pagos escuchando en 127.0.0.1:18107
+2026-06-16T15:45:19.886936Z  INFO Pagos escuchando en 127.0.0.1:18130
+2026-06-16T15:45:19.887095Z  INFO Pagos escuchando en 127.0.0.1:18161
+2026-06-16T15:45:19.887659Z  INFO Pagos escuchando en 127.0.0.1:18108
+2026-06-16T15:45:19.890393Z  INFO Pagos escuchando en 127.0.0.1:18120
+2026-06-16T15:45:19.890449Z  INFO Pagos escuchando en 127.0.0.1:18172
+2026-06-16T15:45:19.891109Z  INFO Pagos escuchando en 127.0.0.1:18191
+2026-06-16T15:45:19.988182Z  INFO Conexión de 127.0.0.1:57020
+2026-06-16T15:45:19.988541Z  INFO Escuchando bully en puerto 19209
+2026-06-16T15:45:19.989062Z  WARN Conexión cerrada
+2026-06-16T15:45:19.989177Z  INFO Conexión de 127.0.0.1:57022
+2026-06-16T15:45:19.989524Z  INFO ESTACION 107: pagos conectado
+2026-06-16T15:45:19.989762Z  INFO Conexión de 127.0.0.1:57025
+2026-06-16T15:45:19.989848Z  INFO Conexión de 127.0.0.1:57026
+2026-06-16T15:45:19.990076Z  INFO Escuchando bully en puerto 19261
+2026-06-16T15:45:19.990109Z  INFO Escuchando bully en puerto 19230
+2026-06-16T15:45:19.990301Z  INFO Conexión de 127.0.0.1:57029
+2026-06-16T15:45:19.990468Z  WARN Conexión cerrada
+2026-06-16T15:45:19.990517Z  INFO Escuchando bully en puerto 19214
+2026-06-16T15:45:19.990610Z  INFO Conexión de 127.0.0.1:57031
+2026-06-16T15:45:19.990473Z  WARN Conexión cerrada
+2026-06-16T15:45:19.990727Z  INFO Conexión de 127.0.0.1:57032
+2026-06-16T15:45:19.990833Z  WARN Conexión cerrada
+2026-06-16T15:45:19.990861Z  INFO ESTACION 130: pagos conectado
+2026-06-16T15:45:19.990844Z  INFO ESTACION 161: pagos conectado
+2026-06-16T15:45:19.990961Z  INFO Conexión de 127.0.0.1:57035
+2026-06-16T15:45:19.991059Z  INFO ESTACION 112: pagos conectado
+2026-06-16T15:45:19.991921Z  INFO Pagos escuchando en 127.0.0.1:18094
+2026-06-16T15:45:19.992458Z  INFO Escuchando bully en puerto 19220
+2026-06-16T15:45:19.992778Z  INFO Conexión de 127.0.0.1:57038
+2026-06-16T15:45:19.992854Z  INFO Conexión de 127.0.0.1:57040
+2026-06-16T15:45:19.993027Z  WARN Conexión cerrada
+2026-06-16T15:45:19.993076Z  INFO Escuchando bully en puerto 19272
+2026-06-16T15:45:19.993113Z  INFO ESTACION 120: pagos conectado
+2026-06-16T15:45:19.993315Z  INFO Conexión de 127.0.0.1:57042
+2026-06-16T15:45:19.993387Z  INFO Conexión de 127.0.0.1:57045
+2026-06-16T15:45:19.993507Z  WARN Conexión cerrada
+2026-06-16T15:45:19.993592Z  INFO ESTACION 172: pagos conectado
+2026-06-16T15:45:19.993766Z  INFO Escuchando bully en puerto 19291
+2026-06-16T15:45:19.993941Z  INFO Conexión de 127.0.0.1:57047
+2026-06-16T15:45:19.994004Z  INFO Conexión de 127.0.0.1:57049
+2026-06-16T15:45:19.994083Z  WARN Conexión cerrada
+2026-06-16T15:45:19.994200Z  INFO ESTACION 191: pagos conectado
+2026-06-16T15:45:20.092000Z  INFO Escuchando bully en puerto 19210
+2026-06-16T15:45:20.092553Z  INFO Conexión de 127.0.0.1:57054
+2026-06-16T15:45:20.092850Z  INFO Escuchando bully en puerto 19231
+2026-06-16T15:45:20.092887Z  INFO Escuchando bully en puerto 19262
+2026-06-16T15:45:20.093021Z  INFO ESTACION 108: pagos conectado
+2026-06-16T15:45:20.093077Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.093241Z  INFO Conexión de 127.0.0.1:57059
+2026-06-16T15:45:20.093298Z  INFO Conexión de 127.0.0.1:57058
+2026-06-16T15:45:20.093299Z  INFO ESTACION 162: pagos conectado
+2026-06-16T15:45:20.093365Z  INFO ESTACION 131: pagos conectado
+2026-06-16T15:45:20.093464Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.093526Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.093713Z  INFO Escuchando bully en puerto 19215
+2026-06-16T15:45:20.094049Z  INFO Conexión de 127.0.0.1:57066
+2026-06-16T15:45:20.094103Z  INFO ESTACION 113: pagos conectado
+2026-06-16T15:45:20.094213Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.094398Z  INFO Conexión de 127.0.0.1:57071
+2026-06-16T15:45:20.094524Z  INFO Escuchando bully en puerto 19221
+2026-06-16T15:45:20.094599Z  INFO Escuchando bully en puerto 19194
+2026-06-16T15:45:20.094722Z  INFO Conexión de 127.0.0.1:57076
+2026-06-16T15:45:20.094821Z  WARN Conexión cerrada
+2026-06-16T15:45:20.094895Z  INFO ESTACION 121: pagos conectado
+2026-06-16T15:45:20.094896Z  INFO Conexión de 127.0.0.1:57078
+2026-06-16T15:45:20.095020Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.095022Z  INFO ESTACION 94: pagos conectado
+2026-06-16T15:45:20.096077Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.096155Z  INFO Escuchando bully en puerto 19273
+2026-06-16T15:45:20.096556Z  INFO Conexión de 127.0.0.1:57083
+2026-06-16T15:45:20.096923Z  INFO ESTACION 173: pagos conectado
+2026-06-16T15:45:20.097151Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.195196Z  INFO Escuchando bully en puerto 19211
+2026-06-16T15:45:20.195961Z  INFO Conexión de 127.0.0.1:57092
+2026-06-16T15:45:20.195993Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.196067Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.196067Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.196479Z  INFO ESTACION 109: pagos conectado
+2026-06-16T15:45:20.197418Z  INFO Escuchando bully en puerto 19195
+2026-06-16T15:45:20.197588Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.198075Z  INFO Conexión de 127.0.0.1:57101
+2026-06-16T15:45:20.198203Z  INFO ESTACION 95: pagos conectado
+2026-06-16T15:45:20.198248Z  INFO Escuchando bully en puerto 19222
+2026-06-16T15:45:20.198777Z  INFO Conexión de 127.0.0.1:57105
+2026-06-16T15:45:20.198782Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.199201Z  INFO ESTACION 122: pagos conectado
+2026-06-16T15:45:20.199355Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.199751Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.299599Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.300084Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.300616Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:20.600829Z ERROR DevolverBiciRemota: no se encontró dueño para bici 999, guardando pendiente
+2026-06-16T15:45:20.903569Z  INFO Pagos escuchando en 127.0.0.1:18150
+2026-06-16T15:45:21.006969Z  INFO Escuchando bully en puerto 19250
+2026-06-16T15:45:21.007575Z  INFO Conexión de 127.0.0.1:57120
+2026-06-16T15:45:21.007695Z  INFO Conexión de 127.0.0.1:57122
+2026-06-16T15:45:21.007964Z  WARN Conexión cerrada
+2026-06-16T15:45:21.008061Z  INFO ESTACION 150: pagos conectado
+2026-06-16T15:45:21.110580Z  INFO Escuchando bully en puerto 19251
+2026-06-16T15:45:21.111058Z  INFO Conexión de 127.0.0.1:57127
+2026-06-16T15:45:21.111522Z  INFO ESTACION 151: pagos conectado
+2026-06-16T15:45:21.111787Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.198208Z  WARN Estación OFFLINE
+2026-06-16T15:45:21.199045Z  WARN Estación OFFLINE
+2026-06-16T15:45:21.199235Z  WARN ESTACION 113: pagos desconectado
+2026-06-16T15:45:21.198646Z  WARN ESTACION 131: pagos desconectado
+2026-06-16T15:45:21.199561Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.199781Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.201334Z  WARN Estación OFFLINE
+2026-06-16T15:45:21.201404Z  WARN ESTACION 162: pagos desconectado
+2026-06-16T15:45:21.209156Z  INFO Pagos escuchando en 127.0.0.1:18110
+2026-06-16T15:45:21.213599Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.301796Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.302446Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.302592Z  WARN Estación OFFLINE
+2026-06-16T15:45:21.302693Z  WARN ESTACION 122: pagos desconectado
+2026-06-16T15:45:21.302870Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.304504Z  INFO Pagos escuchando en 127.0.0.1:18104
+2026-06-16T15:45:21.307057Z ERROR DevolverBiciRemota: no se encontró dueño para bici 94, guardando pendiente
+2026-06-16T15:45:21.309358Z  INFO Pagos escuchando en 127.0.0.1:18115
+2026-06-16T15:45:21.312040Z  INFO Escuchando bully en puerto 19212
+2026-06-16T15:45:21.312345Z  INFO Conexión de 127.0.0.1:57147
+2026-06-16T15:45:21.312431Z  INFO Conexión de 127.0.0.1:57149
+2026-06-16T15:45:21.312590Z  WARN Conexión cerrada
+2026-06-16T15:45:21.312671Z  INFO ESTACION 110: pagos conectado
+2026-06-16T15:45:21.407535Z  INFO Escuchando bully en puerto 19206
+2026-06-16T15:45:21.407991Z  INFO Conexión de 127.0.0.1:57151
+2026-06-16T15:45:21.408115Z  INFO Conexión de 127.0.0.1:57153
+2026-06-16T15:45:21.408370Z  WARN Conexión cerrada
+2026-06-16T15:45:21.408468Z  INFO ESTACION 104: pagos conectado
+2026-06-16T15:45:21.411973Z  INFO Conexión de 127.0.0.1:57155
+2026-06-16T15:45:21.412256Z  INFO Escuchando bully en puerto 19216
+2026-06-16T15:45:21.412468Z  WARN Conexión cerrada
+2026-06-16T15:45:21.412583Z  INFO Conexión de 127.0.0.1:57157
+2026-06-16T15:45:21.412926Z  INFO ESTACION 115: pagos conectado
+2026-06-16T15:45:21.415289Z  INFO Escuchando bully en puerto 19213
+2026-06-16T15:45:21.415751Z  INFO Conexión de 127.0.0.1:57160
+2026-06-16T15:45:21.416160Z  INFO ESTACION 111: pagos conectado
+2026-06-16T15:45:21.416358Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.419175Z  INFO Escuchando bully en puerto 19252
+2026-06-16T15:45:21.419582Z  INFO Conexión de 127.0.0.1:57165
+2026-06-16T15:45:21.419839Z  INFO ESTACION 152: pagos conectado
+2026-06-16T15:45:21.511028Z  INFO Escuchando bully en puerto 19207
+2026-06-16T15:45:21.511724Z  INFO Conexión de 127.0.0.1:57174
+2026-06-16T15:45:21.512138Z  INFO ESTACION 105: pagos conectado
+2026-06-16T15:45:21.512265Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.514516Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.518087Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.523914Z  INFO Pagos escuchando en 127.0.0.1:18098
+2026-06-16T15:45:21.614246Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:21.627389Z  INFO Conexión de 127.0.0.1:57183
+2026-06-16T15:45:21.627941Z  INFO Escuchando bully en puerto 19200
+2026-06-16T15:45:21.628239Z  WARN Conexión cerrada
+2026-06-16T15:45:21.628401Z  INFO Conexión de 127.0.0.1:57185
+2026-06-16T15:45:21.628597Z  INFO ESTACION 98: pagos conectado
+2026-06-16T15:45:21.731100Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:22.022464Z  INFO Pagos escuchando en 127.0.0.1:18102
+2026-06-16T15:45:22.125131Z  INFO Escuchando bully en puerto 19204
+2026-06-16T15:45:22.125569Z  INFO Conexión de 127.0.0.1:57189
+2026-06-16T15:45:22.125690Z  INFO Conexión de 127.0.0.1:57191
+2026-06-16T15:45:22.125955Z  WARN Conexión cerrada
+2026-06-16T15:45:22.126063Z  INFO ESTACION 102: pagos conectado
+2026-06-16T15:45:22.228725Z  INFO Escuchando bully en puerto 19205
+2026-06-16T15:45:22.229244Z  INFO Conexión de 127.0.0.1:57195
+2026-06-16T15:45:22.229609Z  INFO ESTACION 103: pagos conectado
+2026-06-16T15:45:22.229956Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:22.234451Z  INFO Pagos escuchando en 127.0.0.1:18181
+2026-06-16T15:45:22.332700Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:22.337686Z  INFO Conexión de 127.0.0.1:57202
+2026-06-16T15:45:22.338253Z  INFO Escuchando bully en puerto 19281
+2026-06-16T15:45:22.338695Z  WARN Conexión cerrada
+2026-06-16T15:45:22.338916Z  INFO Conexión de 127.0.0.1:57204
+2026-06-16T15:45:22.339157Z  INFO ESTACION 181: pagos conectado
+2026-06-16T15:45:22.441674Z  INFO Escuchando bully en puerto 19282
+2026-06-16T15:45:22.442204Z  INFO Conexión de 127.0.0.1:57208
+2026-06-16T15:45:22.442516Z  INFO ESTACION 182: pagos conectado
+2026-06-16T15:45:22.442832Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:22.525218Z ERROR DevolverBiciRemota: no se encontró dueño para bici 110, guardando pendiente
+2026-06-16T15:45:22.545412Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:23.030722Z  INFO Pagos escuchando en 127.0.0.1:18183
+2026-06-16T15:45:23.123581Z  INFO Pagos escuchando en 127.0.0.1:18180
+2026-06-16T15:45:23.133934Z  INFO Conexión de 127.0.0.1:57219
+2026-06-16T15:45:23.134464Z  INFO Escuchando bully en puerto 19283
+2026-06-16T15:45:23.134866Z  WARN Conexión cerrada
+2026-06-16T15:45:23.135011Z  INFO Conexión de 127.0.0.1:57221
+2026-06-16T15:45:23.135249Z  INFO ESTACION 183: pagos conectado
+2026-06-16T15:45:23.226775Z  INFO Escuchando bully en puerto 19280
+2026-06-16T15:45:23.227041Z  INFO Conexión de 127.0.0.1:57223
+2026-06-16T15:45:23.227135Z  INFO Conexión de 127.0.0.1:57225
+2026-06-16T15:45:23.227293Z  WARN Conexión cerrada
+2026-06-16T15:45:23.227523Z  INFO ESTACION 180: pagos conectado
+2026-06-16T15:45:23.237676Z  INFO Escuchando bully en puerto 19284
+2026-06-16T15:45:23.238261Z  INFO Conexión de 127.0.0.1:57228
+2026-06-16T15:45:23.238724Z  INFO ESTACION 184: pagos conectado
+2026-06-16T15:45:23.239339Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:23.329674Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:23.338678Z  INFO Pagos escuchando en 127.0.0.1:18187
+2026-06-16T15:45:23.340000Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:23.442308Z  INFO Escuchando bully en puerto 19287
+2026-06-16T15:45:23.442755Z  INFO Conexión de 127.0.0.1:57237
+2026-06-16T15:45:23.442877Z  INFO Conexión de 127.0.0.1:57239
+2026-06-16T15:45:23.443142Z  WARN Conexión cerrada
+2026-06-16T15:45:23.443249Z  INFO ESTACION 187: pagos conectado
+2026-06-16T15:45:23.545740Z  INFO Escuchando bully en puerto 19288
+2026-06-16T15:45:23.546436Z  INFO Conexión de 127.0.0.1:57243
+2026-06-16T15:45:23.546896Z  INFO ESTACION 188: pagos conectado
+2026-06-16T15:45:23.547304Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:23.547863Z  WARN Estación OFFLINE
+2026-06-16T15:45:23.547921Z  WARN ESTACION 181: pagos desconectado
+2026-06-16T15:45:23.649943Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:23.652312Z  INFO Pagos escuchando en 127.0.0.1:18189
+2026-06-16T15:45:23.755996Z  INFO Escuchando bully en puerto 19289
+2026-06-16T15:45:23.756576Z  INFO Conexión de 127.0.0.1:57252
+2026-06-16T15:45:23.756744Z  INFO Conexión de 127.0.0.1:57254
+2026-06-16T15:45:23.757066Z  WARN Conexión cerrada
+2026-06-16T15:45:23.757242Z  INFO ESTACION 189: pagos conectado
+2026-06-16T15:45:23.831416Z  WARN Estación OFFLINE
+2026-06-16T15:45:23.831596Z  WARN ESTACION 180: pagos desconectado
+2026-06-16T15:45:23.859854Z  INFO Escuchando bully en puerto 19290
+2026-06-16T15:45:23.860454Z  INFO Conexión de 127.0.0.1:57258
+2026-06-16T15:45:23.860826Z  INFO ESTACION 190: pagos conectado
+2026-06-16T15:45:23.861092Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:23.936154Z  INFO Pagos escuchando en 127.0.0.1:18096
+2026-06-16T15:45:23.963590Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:24.040837Z  INFO Conexión de 127.0.0.1:57265
+2026-06-16T15:45:24.041808Z  INFO Escuchando bully en puerto 19196
+2026-06-16T15:45:24.042154Z  WARN Conexión cerrada
+2026-06-16T15:45:24.042492Z  INFO Conexión de 127.0.0.1:57267
+2026-06-16T15:45:24.042752Z  INFO ESTACION 96: pagos conectado
+2026-06-16T15:45:24.144908Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:24.344452Z  WARN Estación OFFLINE
+2026-06-16T15:45:24.344637Z  WARN ESTACION 183: pagos desconectado
+2026-06-16T15:45:24.652336Z  WARN Estación OFFLINE
+2026-06-16T15:45:24.652435Z  WARN ESTACION 187: pagos desconectado
+2026-06-16T15:45:24.952708Z  INFO Escuchando bully en puerto 19197
+2026-06-16T15:45:24.953409Z  INFO Conexión de 127.0.0.1:57275
+2026-06-16T15:45:24.953566Z  INFO ESTACION 96: pagos conectado
+2026-06-16T15:45:24.966029Z  WARN Estación OFFLINE
+2026-06-16T15:45:24.966199Z  WARN ESTACION 189: pagos desconectado
+2026-06-16T15:45:25.056205Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:25.071142Z  INFO Estación ONLINE
+2026-06-16T15:45:25.071255Z  INFO ESTACION 189: pagos conectado
+2026-06-16T15:45:33.201435Z  INFO Estación ONLINE
+2026-06-16T15:45:33.201637Z  INFO ESTACION 131: pagos conectado
+2026-06-16T15:45:33.202603Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:33.204476Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:33.305587Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:45:38.203495Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.038094Z  INFO Pagos escuchando en 127.0.0.1:18106
+2026-06-16T15:48:42.038094Z  INFO Pagos escuchando en 127.0.0.1:18100
+2026-06-16T15:48:42.038120Z  INFO Pagos escuchando en 127.0.0.1:18091
+2026-06-16T15:48:42.038162Z  INFO Pagos escuchando en 127.0.0.1:18101
+2026-06-16T15:48:42.038149Z  INFO Pagos escuchando en 127.0.0.1:18171
+2026-06-16T15:48:42.038208Z  INFO Pagos escuchando en 127.0.0.1:18185
+2026-06-16T15:48:42.038094Z  INFO Pagos escuchando en 127.0.0.1:18092
+2026-06-16T15:48:42.039210Z  INFO Escuchando bully en puerto 19260
+2026-06-16T15:48:42.039416Z ERROR No se pudo conectar a pagos: Connection refused (os error 61)
+2026-06-16T15:48:42.142493Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.142687Z  INFO Conexión de 127.0.0.1:57350
+2026-06-16T15:48:42.142876Z  INFO Conexión de 127.0.0.1:57347
+2026-06-16T15:48:42.143105Z  INFO Escuchando bully en puerto 19191
+2026-06-16T15:48:42.143156Z  INFO Escuchando bully en puerto 19208
+2026-06-16T15:48:42.143322Z  WARN Conexión cerrada
+2026-06-16T15:48:42.143486Z  INFO Conexión de 127.0.0.1:57359
+2026-06-16T15:48:42.143550Z  INFO Conexión de 127.0.0.1:57348
+2026-06-16T15:48:42.143560Z  WARN Conexión cerrada
+2026-06-16T15:48:42.143601Z  INFO Conexión de 127.0.0.1:57346
+2026-06-16T15:48:42.143643Z  INFO ESTACION 91: pagos conectado
+2026-06-16T15:48:42.143660Z  INFO Conexión de 127.0.0.1:57360
+2026-06-16T15:48:42.143710Z  INFO Conexión de 127.0.0.1:57351
+2026-06-16T15:48:42.143739Z  INFO Escuchando bully en puerto 19285
+2026-06-16T15:48:42.143766Z  INFO ESTACION 106: pagos conectado
+2026-06-16T15:48:42.143800Z  INFO Escuchando bully en puerto 19203
+2026-06-16T15:48:42.144062Z  WARN Conexión cerrada
+2026-06-16T15:48:42.144207Z  INFO Conexión de 127.0.0.1:57356
+2026-06-16T15:48:42.144227Z  INFO Conexión de 127.0.0.1:57361
+2026-06-16T15:48:42.144326Z  INFO Escuchando bully en puerto 19202
+2026-06-16T15:48:42.144344Z  INFO ESTACION 185: pagos conectado
+2026-06-16T15:48:42.144380Z  INFO Conexión de 127.0.0.1:57355
+2026-06-16T15:48:42.144415Z  INFO Escuchando bully en puerto 19192
+2026-06-16T15:48:42.144461Z  WARN Conexión cerrada
+2026-06-16T15:48:42.144493Z  WARN Conexión cerrada
+2026-06-16T15:48:42.144538Z  INFO Conexión de 127.0.0.1:57364
+2026-06-16T15:48:42.144606Z  INFO Escuchando bully en puerto 19271
+2026-06-16T15:48:42.144622Z  INFO Conexión de 127.0.0.1:57365
+2026-06-16T15:48:42.144686Z  INFO ESTACION 100: pagos conectado
+2026-06-16T15:48:42.144723Z  INFO ESTACION 101: pagos conectado
+2026-06-16T15:48:42.144786Z  WARN Conexión cerrada
+2026-06-16T15:48:42.144899Z  INFO Conexión de 127.0.0.1:57366
+2026-06-16T15:48:42.144898Z  WARN Conexión cerrada
+2026-06-16T15:48:42.144959Z  INFO ESTACION 171: pagos conectado
+2026-06-16T15:48:42.145017Z  INFO Conexión de 127.0.0.1:57367
+2026-06-16T15:48:42.145125Z  INFO ESTACION 92: pagos conectado
+2026-06-16T15:48:42.246037Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.246508Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.246631Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.246511Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.246882Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.247186Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.247868Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.649082Z ERROR No se pudo conectar a pagos: Connection refused (os error 61)
+2026-06-16T15:48:42.650801Z  INFO Pagos escuchando en 127.0.0.1:18186
+2026-06-16T15:48:42.747518Z  WARN Estación OFFLINE
+2026-06-16T15:48:42.747763Z  WARN ESTACION 185: pagos desconectado
+2026-06-16T15:48:42.752849Z  INFO Pagos escuchando en 127.0.0.1:18097
+2026-06-16T15:48:42.752972Z  INFO Pagos escuchando en 127.0.0.1:18099
+2026-06-16T15:48:42.754429Z  INFO Conexión de 127.0.0.1:57388
+2026-06-16T15:48:42.754676Z  INFO Pagos escuchando en 127.0.0.1:18176
+2026-06-16T15:48:42.754709Z  INFO Escuchando bully en puerto 19286
+2026-06-16T15:48:42.755088Z  WARN Conexión cerrada
+2026-06-16T15:48:42.755220Z  INFO Conexión de 127.0.0.1:57391
+2026-06-16T15:48:42.755242Z  INFO Pagos escuchando en 127.0.0.1:18174
+2026-06-16T15:48:42.755366Z  INFO ESTACION 186: pagos conectado
+2026-06-16T15:48:42.756370Z  INFO Pagos escuchando en 127.0.0.1:18093
+2026-06-16T15:48:42.756370Z  INFO Pagos escuchando en 127.0.0.1:18170
+2026-06-16T15:48:42.854019Z  INFO Pagos escuchando en 127.0.0.1:18175
+2026-06-16T15:48:42.855218Z  INFO Escuchando bully en puerto 19198
+2026-06-16T15:48:42.855462Z  INFO Conexión de 127.0.0.1:57397
+2026-06-16T15:48:42.855485Z  INFO Escuchando bully en puerto 19201
+2026-06-16T15:48:42.855549Z  INFO Conexión de 127.0.0.1:57401
+2026-06-16T15:48:42.855703Z  INFO Conexión de 127.0.0.1:57398
+2026-06-16T15:48:42.855724Z  WARN Conexión cerrada
+2026-06-16T15:48:42.855766Z  INFO Conexión de 127.0.0.1:57402
+2026-06-16T15:48:42.855787Z  INFO ESTACION 97: pagos conectado
+2026-06-16T15:48:42.855914Z  WARN Conexión cerrada
+2026-06-16T15:48:42.855967Z  INFO ESTACION 99: pagos conectado
+2026-06-16T15:48:42.857291Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.857715Z  INFO Escuchando bully en puerto 19276
+2026-06-16T15:48:42.857797Z  INFO Conexión de 127.0.0.1:57405
+2026-06-16T15:48:42.857947Z  INFO Conexión de 127.0.0.1:57404
+2026-06-16T15:48:42.858009Z  INFO Conexión de 127.0.0.1:57408
+2026-06-16T15:48:42.858106Z  INFO Escuchando bully en puerto 19274
+2026-06-16T15:48:42.858134Z  WARN Conexión cerrada
+2026-06-16T15:48:42.858213Z  INFO ESTACION 176: pagos conectado
+2026-06-16T15:48:42.858257Z  WARN Conexión cerrada
+2026-06-16T15:48:42.858344Z  INFO Conexión de 127.0.0.1:57409
+2026-06-16T15:48:42.858458Z  INFO ESTACION 174: pagos conectado
+2026-06-16T15:48:42.859266Z  INFO Conexión de 127.0.0.1:57410
+2026-06-16T15:48:42.859414Z  INFO Escuchando bully en puerto 19270
+2026-06-16T15:48:42.859554Z  INFO Escuchando bully en puerto 19193
+2026-06-16T15:48:42.859606Z  INFO Conexión de 127.0.0.1:57411
+2026-06-16T15:48:42.859657Z  INFO Conexión de 127.0.0.1:57414
+2026-06-16T15:48:42.859769Z  WARN Conexión cerrada
+2026-06-16T15:48:42.859793Z  WARN Conexión cerrada
+2026-06-16T15:48:42.859842Z  INFO ESTACION 170: pagos conectado
+2026-06-16T15:48:42.859883Z  INFO Conexión de 127.0.0.1:57415
+2026-06-16T15:48:42.859980Z  INFO ESTACION 93: pagos conectado
+2026-06-16T15:48:42.957910Z  INFO Conexión de 127.0.0.1:57416
+2026-06-16T15:48:42.958309Z  INFO Escuchando bully en puerto 19275
+2026-06-16T15:48:42.958411Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.958407Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.958458Z  WARN Conexión cerrada
+2026-06-16T15:48:42.958562Z  INFO Conexión de 127.0.0.1:57420
+2026-06-16T15:48:42.958712Z  INFO ESTACION 175: pagos conectado
+2026-06-16T15:48:42.959957Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.960436Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.960861Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:42.961315Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.061007Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.362040Z  WARN Estación OFFLINE
+2026-06-16T15:48:43.362402Z  WARN ESTACION 186: pagos desconectado
+2026-06-16T15:48:43.467674Z  INFO Pagos escuchando en 127.0.0.1:18107
+2026-06-16T15:48:43.467985Z  INFO Pagos escuchando en 127.0.0.1:18161
+2026-06-16T15:48:43.467890Z  INFO Pagos escuchando en 127.0.0.1:18130
+2026-06-16T15:48:43.469356Z  INFO Pagos escuchando en 127.0.0.1:18108
+2026-06-16T15:48:43.470389Z  INFO Pagos escuchando en 127.0.0.1:18120
+2026-06-16T15:48:43.472752Z  INFO Pagos escuchando en 127.0.0.1:18172
+2026-06-16T15:48:43.473305Z  INFO Pagos escuchando en 127.0.0.1:18191
+2026-06-16T15:48:43.568315Z  INFO Pagos escuchando en 127.0.0.1:18094
+2026-06-16T15:48:43.571201Z  INFO Escuchando bully en puerto 19209
+2026-06-16T15:48:43.571435Z  INFO Conexión de 127.0.0.1:57452
+2026-06-16T15:48:43.571739Z  INFO Conexión de 127.0.0.1:57450
+2026-06-16T15:48:43.571821Z  INFO Conexión de 127.0.0.1:57454
+2026-06-16T15:48:43.571761Z  INFO Escuchando bully en puerto 19230
+2026-06-16T15:48:43.572324Z  WARN Conexión cerrada
+2026-06-16T15:48:43.572556Z  INFO Conexión de 127.0.0.1:57458
+2026-06-16T15:48:43.572763Z  WARN Conexión cerrada
+2026-06-16T15:48:43.572856Z  INFO ESTACION 107: pagos conectado
+2026-06-16T15:48:43.572967Z  INFO ESTACION 130: pagos conectado
+2026-06-16T15:48:43.573076Z  INFO Conexión de 127.0.0.1:57460
+2026-06-16T15:48:43.573212Z  INFO Conexión de 127.0.0.1:57457
+2026-06-16T15:48:43.573340Z  INFO Conexión de 127.0.0.1:57461
+2026-06-16T15:48:43.573389Z  INFO Escuchando bully en puerto 19214
+2026-06-16T15:48:43.573416Z  INFO Escuchando bully en puerto 19261
+2026-06-16T15:48:43.573574Z  INFO Escuchando bully en puerto 19220
+2026-06-16T15:48:43.573719Z  WARN Conexión cerrada
+2026-06-16T15:48:43.573860Z  INFO Conexión de 127.0.0.1:57467
+2026-06-16T15:48:43.573886Z  WARN Conexión cerrada
+2026-06-16T15:48:43.573963Z  INFO Conexión de 127.0.0.1:57465
+2026-06-16T15:48:43.573990Z  WARN Conexión cerrada
+2026-06-16T15:48:43.574019Z  INFO ESTACION 161: pagos conectado
+2026-06-16T15:48:43.574078Z  INFO Conexión de 127.0.0.1:57469
+2026-06-16T15:48:43.574089Z  INFO ESTACION 112: pagos conectado
+2026-06-16T15:48:43.574202Z  INFO ESTACION 120: pagos conectado
+2026-06-16T15:48:43.575792Z  INFO Conexión de 127.0.0.1:57472
+2026-06-16T15:48:43.576083Z  INFO Conexión de 127.0.0.1:57473
+2026-06-16T15:48:43.576088Z  INFO Escuchando bully en puerto 19272
+2026-06-16T15:48:43.576315Z  WARN Conexión cerrada
+2026-06-16T15:48:43.576319Z  INFO Escuchando bully en puerto 19291
+2026-06-16T15:48:43.576415Z  INFO Conexión de 127.0.0.1:57476
+2026-06-16T15:48:43.576490Z  WARN Conexión cerrada
+2026-06-16T15:48:43.576550Z  INFO Conexión de 127.0.0.1:57478
+2026-06-16T15:48:43.576607Z  INFO ESTACION 172: pagos conectado
+2026-06-16T15:48:43.576714Z  INFO ESTACION 191: pagos conectado
+2026-06-16T15:48:43.671960Z  INFO Escuchando bully en puerto 19194
+2026-06-16T15:48:43.672229Z  INFO Conexión de 127.0.0.1:57479
+2026-06-16T15:48:43.672298Z  INFO Conexión de 127.0.0.1:57481
+2026-06-16T15:48:43.672464Z  WARN Conexión cerrada
+2026-06-16T15:48:43.672527Z  INFO ESTACION 94: pagos conectado
+2026-06-16T15:48:43.674637Z  INFO Escuchando bully en puerto 19210
+2026-06-16T15:48:43.674723Z  INFO Escuchando bully en puerto 19231
+2026-06-16T15:48:43.674935Z  INFO Conexión de 127.0.0.1:57487
+2026-06-16T15:48:43.675056Z  INFO Conexión de 127.0.0.1:57489
+2026-06-16T15:48:43.675202Z  INFO ESTACION 108: pagos conectado
+2026-06-16T15:48:43.675284Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.675411Z  INFO ESTACION 131: pagos conectado
+2026-06-16T15:48:43.675760Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.675929Z  INFO Escuchando bully en puerto 19221
+2026-06-16T15:48:43.675998Z  INFO Escuchando bully en puerto 19215
+2026-06-16T15:48:43.676249Z  INFO Escuchando bully en puerto 19262
+2026-06-16T15:48:43.676352Z  INFO Conexión de 127.0.0.1:57498
+2026-06-16T15:48:43.676439Z  INFO Conexión de 127.0.0.1:57501
+2026-06-16T15:48:43.676533Z  INFO Conexión de 127.0.0.1:57502
+2026-06-16T15:48:43.676610Z  INFO ESTACION 113: pagos conectado
+2026-06-16T15:48:43.676830Z  INFO ESTACION 121: pagos conectado
+2026-06-16T15:48:43.676885Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.676979Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.677062Z  INFO ESTACION 162: pagos conectado
+2026-06-16T15:48:43.677179Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.678423Z  INFO Escuchando bully en puerto 19273
+2026-06-16T15:48:43.678671Z  INFO Conexión de 127.0.0.1:57511
+2026-06-16T15:48:43.678857Z  INFO ESTACION 173: pagos conectado
+2026-06-16T15:48:43.679002Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.679102Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.775663Z  INFO Escuchando bully en puerto 19195
+2026-06-16T15:48:43.776228Z  INFO Conexión de 127.0.0.1:57518
+2026-06-16T15:48:43.776580Z  INFO ESTACION 95: pagos conectado
+2026-06-16T15:48:43.776986Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.777150Z  INFO Escuchando bully en puerto 19211
+2026-06-16T15:48:43.777543Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.777652Z  INFO Conexión de 127.0.0.1:57525
+2026-06-16T15:48:43.777656Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.778058Z  INFO ESTACION 109: pagos conectado
+2026-06-16T15:48:43.778202Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.779462Z  INFO Escuchando bully en puerto 19222
+2026-06-16T15:48:43.779888Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.779955Z  INFO Conexión de 127.0.0.1:57536
+2026-06-16T15:48:43.780404Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.780467Z  INFO ESTACION 122: pagos conectado
+2026-06-16T15:48:43.780662Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.878099Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.879786Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:43.881918Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.184832Z  INFO DevolverBiciRemota: no se encontró dueño para bici 999, guardando pendiente
+2026-06-16T15:48:44.489098Z  INFO Pagos escuchando en 127.0.0.1:18150
+2026-06-16T15:48:44.591921Z  INFO Conexión de 127.0.0.1:57549
+2026-06-16T15:48:44.592366Z  INFO Escuchando bully en puerto 19250
+2026-06-16T15:48:44.592704Z  WARN Conexión cerrada
+2026-06-16T15:48:44.592801Z  INFO Conexión de 127.0.0.1:57551
+2026-06-16T15:48:44.592996Z  INFO ESTACION 150: pagos conectado
+2026-06-16T15:48:44.697005Z  INFO Escuchando bully en puerto 19251
+2026-06-16T15:48:44.697915Z  INFO Conexión de 127.0.0.1:57556
+2026-06-16T15:48:44.698133Z  INFO ESTACION 151: pagos conectado
+2026-06-16T15:48:44.698465Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.780463Z  WARN Estación OFFLINE
+2026-06-16T15:48:44.780463Z  WARN Estación OFFLINE
+2026-06-16T15:48:44.780665Z  WARN ESTACION 113: pagos desconectado
+2026-06-16T15:48:44.780696Z  WARN ESTACION 131: pagos desconectado
+2026-06-16T15:48:44.781062Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.781312Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.784481Z  WARN Estación OFFLINE
+2026-06-16T15:48:44.784604Z  WARN ESTACION 162: pagos desconectado
+2026-06-16T15:48:44.799113Z  INFO Pagos escuchando en 127.0.0.1:18110
+2026-06-16T15:48:44.800721Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.882009Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.882365Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.883198Z  INFO DevolverBiciRemota: no se encontró dueño para bici 94, guardando pendiente
+2026-06-16T15:48:44.883728Z  INFO Pagos escuchando en 127.0.0.1:18104
+2026-06-16T15:48:44.883932Z  WARN Estación OFFLINE
+2026-06-16T15:48:44.883983Z  WARN ESTACION 122: pagos desconectado
+2026-06-16T15:48:44.884090Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:44.884850Z  INFO Pagos escuchando en 127.0.0.1:18115
+2026-06-16T15:48:44.903177Z  INFO Escuchando bully en puerto 19212
+2026-06-16T15:48:44.903536Z  INFO Conexión de 127.0.0.1:57576
+2026-06-16T15:48:44.903607Z  INFO Conexión de 127.0.0.1:57578
+2026-06-16T15:48:44.903753Z  WARN Conexión cerrada
+2026-06-16T15:48:44.903811Z  INFO ESTACION 110: pagos conectado
+2026-06-16T15:48:44.988030Z  INFO Conexión de 127.0.0.1:57581
+2026-06-16T15:48:44.988378Z  INFO Escuchando bully en puerto 19206
+2026-06-16T15:48:44.989070Z  INFO Escuchando bully en puerto 19216
+2026-06-16T15:48:44.989161Z  INFO Conexión de 127.0.0.1:57580
+2026-06-16T15:48:44.989204Z  INFO Conexión de 127.0.0.1:57584
+2026-06-16T15:48:44.989239Z  WARN Conexión cerrada
+2026-06-16T15:48:44.989284Z  INFO Conexión de 127.0.0.1:57586
+2026-06-16T15:48:44.989307Z  WARN Conexión cerrada
+2026-06-16T15:48:44.989340Z  INFO ESTACION 104: pagos conectado
+2026-06-16T15:48:44.989384Z  INFO ESTACION 115: pagos conectado
+2026-06-16T15:48:45.006218Z  INFO Escuchando bully en puerto 19213
+2026-06-16T15:48:45.007265Z  INFO Conexión de 127.0.0.1:57589
+2026-06-16T15:48:45.007848Z  INFO ESTACION 111: pagos conectado
+2026-06-16T15:48:45.008128Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.008588Z  INFO Escuchando bully en puerto 19252
+2026-06-16T15:48:45.008926Z  INFO Conexión de 127.0.0.1:57594
+2026-06-16T15:48:45.009136Z  INFO ESTACION 152: pagos conectado
+2026-06-16T15:48:45.092215Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.092614Z  INFO Escuchando bully en puerto 19207
+2026-06-16T15:48:45.093207Z  INFO Conexión de 127.0.0.1:57604
+2026-06-16T15:48:45.093599Z  INFO ESTACION 105: pagos conectado
+2026-06-16T15:48:45.093954Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.109855Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.113208Z  INFO Pagos escuchando en 127.0.0.1:18098
+2026-06-16T15:48:45.195594Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.215997Z  INFO Escuchando bully en puerto 19200
+2026-06-16T15:48:45.216321Z  INFO Conexión de 127.0.0.1:57612
+2026-06-16T15:48:45.216430Z  INFO Conexión de 127.0.0.1:57614
+2026-06-16T15:48:45.216595Z  WARN Conexión cerrada
+2026-06-16T15:48:45.216912Z  INFO ESTACION 98: pagos conectado
+2026-06-16T15:48:45.319130Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.600399Z  INFO Pagos escuchando en 127.0.0.1:18102
+2026-06-16T15:48:45.703438Z  INFO Conexión de 127.0.0.1:57618
+2026-06-16T15:48:45.704000Z  INFO Escuchando bully en puerto 19204
+2026-06-16T15:48:45.704550Z  WARN Conexión cerrada
+2026-06-16T15:48:45.704692Z  INFO Conexión de 127.0.0.1:57620
+2026-06-16T15:48:45.704932Z  INFO ESTACION 102: pagos conectado
+2026-06-16T15:48:45.807783Z  INFO Escuchando bully en puerto 19205
+2026-06-16T15:48:45.808350Z  INFO Conexión de 127.0.0.1:57625
+2026-06-16T15:48:45.809002Z  INFO ESTACION 103: pagos conectado
+2026-06-16T15:48:45.809186Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.821491Z  INFO Pagos escuchando en 127.0.0.1:18181
+2026-06-16T15:48:45.910694Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:45.925480Z  INFO Escuchando bully en puerto 19281
+2026-06-16T15:48:45.926058Z  INFO Conexión de 127.0.0.1:57632
+2026-06-16T15:48:45.926252Z  INFO Conexión de 127.0.0.1:57634
+2026-06-16T15:48:45.926489Z  WARN Conexión cerrada
+2026-06-16T15:48:45.926603Z  INFO ESTACION 181: pagos conectado
+2026-06-16T15:48:46.029673Z  INFO Escuchando bully en puerto 19282
+2026-06-16T15:48:46.030782Z  INFO Conexión de 127.0.0.1:57638
+2026-06-16T15:48:46.030964Z  INFO ESTACION 182: pagos conectado
+2026-06-16T15:48:46.031559Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:46.116542Z  INFO DevolverBiciRemota: no se encontró dueño para bici 110, guardando pendiente
+2026-06-16T15:48:46.133508Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:46.622764Z  INFO Pagos escuchando en 127.0.0.1:18183
+2026-06-16T15:48:46.706668Z  INFO Pagos escuchando en 127.0.0.1:18180
+2026-06-16T15:48:46.727812Z  INFO Escuchando bully en puerto 19283
+2026-06-16T15:48:46.728884Z  INFO Conexión de 127.0.0.1:57649
+2026-06-16T15:48:46.729126Z  INFO Conexión de 127.0.0.1:57651
+2026-06-16T15:48:46.729776Z  WARN Conexión cerrada
+2026-06-16T15:48:46.730012Z  INFO ESTACION 183: pagos conectado
+2026-06-16T15:48:46.810105Z  INFO Escuchando bully en puerto 19280
+2026-06-16T15:48:46.810349Z  INFO Conexión de 127.0.0.1:57653
+2026-06-16T15:48:46.810416Z  INFO Conexión de 127.0.0.1:57655
+2026-06-16T15:48:46.810501Z  WARN Conexión cerrada
+2026-06-16T15:48:46.810651Z  INFO ESTACION 180: pagos conectado
+2026-06-16T15:48:46.832076Z  INFO Escuchando bully en puerto 19284
+2026-06-16T15:48:46.832484Z  INFO Conexión de 127.0.0.1:57658
+2026-06-16T15:48:46.832856Z  INFO ESTACION 184: pagos conectado
+2026-06-16T15:48:46.833195Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:46.913188Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:46.915679Z  INFO Pagos escuchando en 127.0.0.1:18187
+2026-06-16T15:48:46.935794Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:47.019450Z  INFO Escuchando bully en puerto 19287
+2026-06-16T15:48:47.019850Z  INFO Conexión de 127.0.0.1:57667
+2026-06-16T15:48:47.019960Z  INFO Conexión de 127.0.0.1:57669
+2026-06-16T15:48:47.020204Z  WARN Conexión cerrada
+2026-06-16T15:48:47.020297Z  INFO ESTACION 187: pagos conectado
+2026-06-16T15:48:47.123303Z  INFO Escuchando bully en puerto 19288
+2026-06-16T15:48:47.124191Z  INFO Conexión de 127.0.0.1:57673
+2026-06-16T15:48:47.124740Z  INFO ESTACION 188: pagos conectado
+2026-06-16T15:48:47.125184Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:47.137008Z  WARN Estación OFFLINE
+2026-06-16T15:48:47.137141Z  WARN ESTACION 181: pagos desconectado
+2026-06-16T15:48:47.227106Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:47.241252Z  INFO Pagos escuchando en 127.0.0.1:18189
+2026-06-16T15:48:47.345791Z  INFO Escuchando bully en puerto 19289
+2026-06-16T15:48:47.346638Z  INFO Conexión de 127.0.0.1:57682
+2026-06-16T15:48:47.346958Z  INFO Conexión de 127.0.0.1:57684
+2026-06-16T15:48:47.347357Z  WARN Conexión cerrada
+2026-06-16T15:48:47.347578Z  INFO ESTACION 189: pagos conectado
+2026-06-16T15:48:47.414019Z  WARN Estación OFFLINE
+2026-06-16T15:48:47.414219Z  WARN ESTACION 180: pagos desconectado
+2026-06-16T15:48:47.450605Z  INFO Escuchando bully en puerto 19290
+2026-06-16T15:48:47.451201Z  INFO Conexión de 127.0.0.1:57688
+2026-06-16T15:48:47.451479Z  INFO ESTACION 190: pagos conectado
+2026-06-16T15:48:47.451809Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:47.518470Z  INFO Pagos escuchando en 127.0.0.1:18096
+2026-06-16T15:48:47.554047Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:47.622299Z  INFO Escuchando bully en puerto 19196
+2026-06-16T15:48:47.622944Z  INFO Conexión de 127.0.0.1:57695
+2026-06-16T15:48:47.623114Z  INFO Conexión de 127.0.0.1:57697
+2026-06-16T15:48:47.624189Z  WARN Conexión cerrada
+2026-06-16T15:48:47.624447Z  INFO ESTACION 96: pagos conectado
+2026-06-16T15:48:47.725730Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:47.939591Z  WARN Estación OFFLINE
+2026-06-16T15:48:47.939757Z  WARN ESTACION 183: pagos desconectado
+2026-06-16T15:48:48.228575Z  WARN Estación OFFLINE
+2026-06-16T15:48:48.228757Z  WARN ESTACION 187: pagos desconectado
+2026-06-16T15:48:48.534288Z  INFO Escuchando bully en puerto 19197
+2026-06-16T15:48:48.534806Z  INFO Conexión de 127.0.0.1:57705
+2026-06-16T15:48:48.534936Z  INFO ESTACION 96: pagos conectado
+2026-06-16T15:48:48.555530Z  WARN Estación OFFLINE
+2026-06-16T15:48:48.555755Z  WARN ESTACION 189: pagos desconectado
+2026-06-16T15:48:48.637213Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:48.659823Z  INFO Estación ONLINE
+2026-06-16T15:48:48.659940Z  INFO ESTACION 189: pagos conectado
+2026-06-16T15:48:56.781770Z  INFO Estación ONLINE
+2026-06-16T15:48:56.781884Z  INFO ESTACION 131: pagos conectado
+2026-06-16T15:48:56.782960Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:56.786411Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:48:56.886769Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T15:49:01.785626Z  WARN Tarea de escritura finalizada, cerrando canal.

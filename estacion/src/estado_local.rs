@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::Arc;
+use logger::Logger;
 use tipos::{AlquilerId, BiciId, SlotId, UserId};
 
 /// Resultado de leer el estado: alquileres activos y, opcionalmente, estado de slots.
@@ -38,6 +40,7 @@ struct EstadoPersistido {
 /// Maneja la persistencia del estado de la estación en disco.
 pub struct EstadoLocal {
     path: PathBuf,
+    pub log_global: Arc<Logger>,
 }
 
 impl EstadoLocal {
@@ -45,15 +48,16 @@ impl EstadoLocal {
     ///
     /// # Argumentos
     /// - `estacion_id`: identificador de la estación, usado para el nombre del archivo.
+    /// - 'log_global': logger global en estacion.
     ///
     /// # Retorna
     /// - [`EstadoLocal`]: manejador de persistencia para esa estación.
-    pub fn new(estacion_id: u32) -> Self {
+    pub fn new(estacion_id: u32, log_global: Arc<Logger>) -> Self {
         let path = PathBuf::from(format!("estacion/estado_est_{}.json", estacion_id));
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).ok();
         }
-        Self { path }
+        Self { path, log_global }
     }
 
     /// Lee y deserializa el estado desde disco.
@@ -76,7 +80,7 @@ impl EstadoLocal {
     /// - `estado`: estado a persistir.
     fn escribir(&self, estado: &EstadoPersistido) {
         let Ok(json) = serde_json::to_string(estado) else {
-            eprintln!("Error serializando estado");
+            self.log_global.error("Error serializando estado");
             return;
         };
         let result = OpenOptions::new()
@@ -86,7 +90,7 @@ impl EstadoLocal {
             .open(&self.path)
             .and_then(|mut f| f.write_all(json.as_bytes()));
         if let Err(e) = result {
-            eprintln!("Error escribiendo estado en {:?}: {}", self.path, e);
+            self.log_global.error(&format!("Error escribiendo estado en {:?}: {}", self.path, e));
         }
     }
 

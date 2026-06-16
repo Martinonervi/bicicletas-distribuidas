@@ -7,6 +7,8 @@ pub use tipos::{MsgApp, RespEstacion};
 pub use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 pub use tokio::net::TcpStream;
 pub use tokio::time::{Duration, timeout};
+use logger::Logger;
+use std::sync::Arc;
 
 pub fn config_test(
     est_id: u32,
@@ -54,7 +56,8 @@ pub async fn esperar_puerto(port: u16) {
 
 pub async fn levantar_pagos(pagos_port: u16) {
     let pagos_addr = format!("127.0.0.1:{}", pagos_port);
-    actix::spawn(async move { pagos::run(&pagos_addr).await });
+    let log_global = Arc::new(Logger::new("estacion.log", true, false));
+    actix::spawn(async move { pagos::run(&pagos_addr, log_global).await });
     esperar_puerto(pagos_port).await;
 }
 

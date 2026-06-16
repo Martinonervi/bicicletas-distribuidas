@@ -51,31 +51,36 @@ pub fn cargar_config() -> EstacionConfig {
 /// - [`Addr<ActorCoordinador>`]: dirección del actor coordinador.
 /// - [`Addr<ActorRed>`]: dirección del actor de red.
 pub async fn levantar(cfg: EstacionConfig) -> (Addr<ActorCoordinador>, Addr<ActorRed>) {
+    let log_global = Arc::new(Logger::new("estacion.log", true, false));
+
     let pagos_addr = match cfg.pagos_addr.parse() {
         Ok(addr) => addr,
         Err(e) => {
-            eprintln!("Error parseando dirección de pagos: {}", e);
+            log_global.error(&format!("Error parseando dirección de pagos: {}", e));
             std::process::exit(1);
         }
     };
     let puerto_app = cfg.puerto_app;
     let puerto_estaciones = cfg.puerto_estaciones;
 
+    let log_coordinador = log_global.clone();
+    let log_red = log_global.clone();
+
     let mut red_slot: Option<Addr<ActorRed>> = None;
     let coord_addr = ActorCoordinador::create(|ctx| {
-        let red = ActorRed::new(pagos_addr, puerto_estaciones, ctx.address()).start();
+        let red = ActorRed::new(pagos_addr, puerto_estaciones, ctx.address(), log_red).start();
         red_slot = Some(red.clone());
-        ActorCoordinador::new(cfg, red)
+        ActorCoordinador::new(cfg, red, log_coordinador)
     });
     let red_addr = match red_slot {
         Some(addr) => addr,
         None => {
-            eprintln!("Error iniciando actor red");
+            log_global.error("Error iniciando actor red");
             std::process::exit(1);
         }
     };
 
-    tokio::spawn(escuchar_app(coord_addr.clone(), puerto_app));
+    tokio::spawn(escuchar_app(coord_addr.clone(), puerto_app, log_global));
     (coord_addr, red_addr)
 }
 
@@ -87,6 +92,8 @@ pub async fn levantar(cfg: EstacionConfig) -> (Addr<ActorCoordinador>, Addr<Acto
 /// - `coord`: dirección del coordinador al que reenviar comandos.
 /// - `red`: dirección de la red para cambiar el estado online/offline.
 pub async fn escuchar_stdin(coord: Addr<ActorCoordinador>, red: Addr<ActorRed>) {
+    let log_global = Logger::new("estacion.log", true, false);
+
     println!("Comandos disponibles:");
     println!("  {}", CMD_OFFLINE);
     println!("  {}", CMD_ONLINE);
@@ -102,10 +109,10 @@ pub async fn escuchar_stdin(coord: Addr<ActorCoordinador>, red: Addr<ActorRed>) 
                 if let (Ok(slot_id), Ok(bici_id)) = (slot.parse(), bici.parse()) {
                     coord.do_send(BiciDetectada { slot_id, bici_id });
                 } else {
-                    println!("Error: <slot_id> y <bici_id> deben ser números enteros.");
+                    log_global.error("Error: <slot_id> y <bici_id> deben ser números enteros.");
                 }
             }
-            _ => println!("Comando no reconocido: '{}'", line),
+            _ => log_global.error(&format!("Comando no reconocido: '{}'", line)),
         }
     }
 }
@@ -115,24 +122,26 @@ pub async fn escuchar_stdin(coord: Addr<ActorCoordinador>, red: Addr<ActorRed>) 
 /// # Argumentos
 /// - `coord`: dirección del coordinador al que reenviar los mensajes.
 /// - `puerto_app`: puerto donde escuchar conexiones de la app.
-async fn escuchar_app(coord: Addr<ActorCoordinador>, puerto_app: u16) {
+/// - 'log_global': logger global en estacion.
+async fn escuchar_app(coord: Addr<ActorCoordinador>, puerto_app: u16, log_global: Arc<Logger>) {
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", puerto_app)).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("Error abriendo puerto app {}: {}", puerto_app, e);
+            log_global.error(&format!("Error abriendo puerto app {}: {}", puerto_app, e));
             std::process::exit(1);
         }
     };
     let arbiter = actix::Arbiter::current();
     loop {
         let Ok((socket, _)) = listener.accept().await else {
-            eprintln!("Error aceptando conexión app");
+            log_global.error("Error aceptando conexión app");
             continue;
         };
         let (reader, writer) = socket.into_split();
         let coord = coord.clone();
+        let log_clone = log_global.clone();
         arbiter.spawn(async move {
-            ConexionActor::new(reader, writer, coord).start();
+            ConexionActor::new(reader, writer, coord, log_clone).start();
         });
     }
 }

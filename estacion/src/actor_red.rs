@@ -15,6 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::net::tcp::OwnedReadHalf;
 use tokio::sync::mpsc::Sender;
+use logger::Logger;
 
 /// Mensajes que la estación envía al servicio de pagos.
 #[derive(Serialize, Clone)]
@@ -95,6 +96,7 @@ pub struct ActorRed {
     cola_pendiente: Vec<MsgPagos>,
     offline: Arc<AtomicBool>,
     conexiones_lider: HashMap<String, Sender<String>>,
+    pub log_global: Arc<Logger>,
 }
 
 impl ActorRed {
@@ -111,11 +113,13 @@ impl ActorRed {
         pagos_addr: SocketAddr,
         puerto_bully: u16,
         coord_addr: Addr<ActorCoordinador>,
+        log_global: Arc<Logger>
     ) -> Self {
         Self {
             pagos_addr,
             puerto_bully,
             coord_addr,
+            log_global,
             pagos_tx: None,
             cola_pendiente: Vec::new(),
             offline: Arc::new(AtomicBool::new(false)),
@@ -130,22 +134,25 @@ impl ActorRed {
 /// - `puerto_bully`: puerto donde escuchar mensajes de otras estaciones.
 /// - `coord`: dirección del coordinador al que reenviar los mensajes.
 /// - `offline`: bandera compartida; si está activa, se descartan los mensajes entrantes.
-async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: Arc<AtomicBool>) {
+/// - 'log_global': logger global en estacion.
+async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: Arc<AtomicBool>, log_global: Arc<Logger>) {
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", puerto_bully)).await {
         Ok(listener) => listener,
         Err(e) => {
-            eprintln!("Error abriendo puerto bully {}: {}", puerto_bully, e);
+            log_global.error(&format!("Error abriendo puerto bully {}: {}", puerto_bully, e));
             std::process::exit(1);
         }
     };
-    println!("Escuchando bully en puerto {}", puerto_bully);
+    log_global.info(&format!("Escuchando bully en puerto {}", puerto_bully));
     loop {
         let Ok((socket, _)) = listener.accept().await else {
-            eprintln!("Error aceptando conexión bully");
+            log_global.error("Error aceptando conexión bully");
             continue;
         };
         let coord = coord.clone();
         let offline = offline.clone();
+        let log = log_global.clone();
+
         tokio::spawn(async move {
             let mut lines = tokio::io::BufReader::new(socket).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -154,7 +161,7 @@ async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: 
                 }
                 match serde_json::from_str::<tipos::BullyMsg>(&line) {
                     Ok(msg) => coord.do_send(IncomingBully(msg)),
-                    Err(e) => eprintln!("Error deserializando bully: {e}"),
+                    Err(e) => log.error(&format!("Error deserializando bully: {e}")),
                 }
             }
         });
@@ -166,7 +173,8 @@ async fn tarea_bully(puerto_bully: u16, coord: Addr<ActorCoordinador>, offline: 
 /// # Argumentos
 /// - `reader`: mitad de lectura del socket con pagos.
 /// - `coord`: dirección del coordinador al que reenviar las respuestas.
-async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinador>) {
+/// - 'log_global': logger global en estacion.
+async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinador>, log_global: Arc<Logger>) {
     let mut lines = BufReader::new(reader).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         match serde_json::from_str::<RespPagos>(&line) {
@@ -176,7 +184,7 @@ async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinad
             Ok(RespPagos::Rechazado { alquiler_id, .. }) => {
                 coord.do_send(PagosRechazado { alquiler_id });
             }
-            Err(e) => eprintln!("Error deserializando pagos: {e}"),
+            Err(e) => log_global.error(&format!("Error deserializando pagos: {e}")),
         }
     }
 }
@@ -187,16 +195,20 @@ async fn leer_respuestas_pagos(reader: OwnedReadHalf, coord: Addr<ActorCoordinad
 /// - `stream`: socket TCP conectado a pagos.
 /// - `coord`: dirección del coordinador.
 /// - `red_self`: dirección del propio actor de red, para notificar conexión/desconexión.
+/// - 'log_global': logger global en estacion.
 async fn manejar_conexion_pagos(
     stream: TcpStream,
     coord: Addr<ActorCoordinador>,
     red_self: Addr<ActorRed>,
+    log_global: Arc<Logger>
 ) {
     let (pagos_tx, mut pagos_rx) = tokio::sync::mpsc::channel::<MsgPagos>(64);
     red_self.do_send(PagosConectadoInterno { tx: pagos_tx });
 
     let (reader, mut writer) = stream.into_split();
-    let mut read_handle = tokio::spawn(leer_respuestas_pagos(reader, coord));
+    let log = log_global.clone();
+
+    let mut read_handle = tokio::spawn(leer_respuestas_pagos(reader, coord, log));
 
     loop {
         tokio::select! { // select! espera a que cualquiera de los dos futures avance, ejecuta ese bloque, y vuelve al loop.
@@ -204,11 +216,11 @@ async fn manejar_conexion_pagos(
                 let Some(msg) = msg_opt else { break; };
 
                 let Ok(json) = serde_json::to_string(&msg) else {
-                    eprintln!("Error serializando mensaje a pagos");
+                    log_global.error("Error serializando mensaje a pagos");
                     continue;
                 };
                 if writer.write_all(format!("{}\n", json).as_bytes()).await.is_err() {
-                    eprintln!("Error escribiendo a pagos");
+                    log_global.error("Error escribiendo a pagos");
                     break;
                 }
             }
@@ -250,14 +262,17 @@ async fn tarea_conexion_persistente(
 /// - `pagos_addr`: dirección del servicio de pagos.
 /// - `coord`: dirección del coordinador.
 /// - `red_self`: dirección del propio actor de red.
+/// - 'log_global': logger global en estacion.
 async fn conectar_pagos(
     pagos_addr: SocketAddr,
     coord: Addr<ActorCoordinador>,
     red_self: Addr<ActorRed>,
+    log_global: Arc<Logger>
 ) {
+    let log = log_global.clone();
     match TcpStream::connect(pagos_addr).await {
-        Ok(stream) => manejar_conexion_pagos(stream, coord, red_self).await,
-        Err(e) => eprintln!("No se pudo conectar a pagos: {e}"),
+        Ok(stream) => manejar_conexion_pagos(stream, coord, red_self, log).await,
+        Err(e) => log_global.error(&format!("No se pudo conectar a pagos: {e}")),
     }
 }
 
@@ -265,15 +280,20 @@ impl Actor for ActorRed {
     type Context = Context<Self>;
 
     fn started(&mut self, ctx: &mut Context<Self>) {
+        let log_bully = self.log_global.clone();
+        let log_pagos = self.log_global.clone();
+
         tokio::spawn(tarea_bully(
             self.puerto_bully,
             self.coord_addr.clone(),
             self.offline.clone(),
+            log_bully
         ));
         tokio::spawn(conectar_pagos(
             self.pagos_addr,
             self.coord_addr.clone(),
             ctx.address(),
+            log_pagos
         ));
     }
 }
@@ -316,8 +336,10 @@ impl Handler<MsgRed> for ActorRed {
                 if !sent {
                     let pagos_addr = self.pagos_addr;
                     let coord = self.coord_addr.clone();
+                    let log = self.log_global.clone();
                     let red = ctx.address();
-                    tokio::spawn(conectar_pagos(pagos_addr, coord, red));
+                    
+                    tokio::spawn(conectar_pagos(pagos_addr, coord, red, log));
                     self.cola_pendiente.push(msg_pagos);
                 }
             }
@@ -331,7 +353,7 @@ impl Handler<MsgRed> for ActorRed {
                         | BullyMsg::DevolverBiciRemota { .. }
                 );
                 let Ok(json) = serde_json::to_string(&msg) else {
-                    eprintln!("Error serializando mensaje bully");
+                    self.log_global.error("Error serializando mensaje bully");
                     return;
                 };
                 if es_mensaje_lider {
@@ -384,13 +406,13 @@ impl Handler<SetOffline> for ActorRed {
         self.coord_addr.do_send(RedOffline(msg.0));
         if msg.0 {
             self.coord_addr.do_send(PagosDesconectado);
-            println!("Estación OFFLINE");
+            self.log_global.warning("Estación OFFLINE");
         } else {
             if self.pagos_tx.is_some() {
                 self.coord_addr.do_send(PagosConectado);
             }
             self.coord_addr.do_send(EstacionOnline);
-            println!("Estación ONLINE");
+            self.log_global.info("Estación ONLINE");
         }
     }
 }

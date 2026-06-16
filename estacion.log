@@ -1,0 +1,9 @@
+2026-06-16T16:10:49.015623Z  INFO ESTACION 2: iniciando elección
+2026-06-16T16:10:49.016104Z  INFO Escuchando bully en puerto 9102
+2026-06-16T16:10:49.016608Z  INFO ESTACION 2: pagos conectado
+2026-06-16T16:10:52.017305Z  INFO ESTACION 2: soy el nuevo líder
+2026-06-16T16:10:52.019554Z  INFO ESTACION 1: nuevo líder es 2
+2026-06-16T16:12:49.286821Z  INFO ESTACION 1: pagos conectado
+2026-06-16T16:14:30.224777Z  WARN Tarea de escritura finalizada, cerrando canal.
+2026-06-16T16:14:44.303751Z  INFO ESTACION 1: iniciando elección
+2026-06-16T16:14:47.305828Z  INFO ESTACION 1: soy el nuevo líder

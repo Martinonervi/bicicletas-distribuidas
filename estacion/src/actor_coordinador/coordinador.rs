@@ -5,8 +5,10 @@ use crate::config::{EstacionConfig, InfoEstacionConfig};
 use crate::estado_local::{AlquilerPersistido, EstadoLocal};
 use actix::{Actor, Addr, AsyncContext, Context, Handler, Message};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
+use logger::Logger;
 use tipos::{
     ALQUILERES_POR_ESTACION, AlquilerId, BiciId, BullyMsg, EstacionId, INTERVALO_MONITOR_SECS,
     InfoEstacion, MONTO_PREAUTH, PENALIDAD_ROBO, RespEstacion, SlotId, TARIFA_POR_MINUTO,
@@ -82,6 +84,7 @@ pub struct ActorCoordinador {
     pub(super) last_heartbeat: Instant,
     /// Maneja la persistencia del estado en disco.
     pub estado_local: EstadoLocal,
+    pub log_global: Arc<Logger>,
 }
 
 impl ActorCoordinador {
@@ -90,14 +93,17 @@ impl ActorCoordinador {
     /// # Argumentos
     /// - `cfg`: configuración de la estación.
     /// - `red_addr`: dirección del actor de red.
+    /// - 'log_global': logger global en estacion.
     ///
     /// # Retorna
     /// - [`ActorCoordinador`]: coordinador listo para iniciar.
-    pub fn new(cfg: EstacionConfig, red_addr: Addr<ActorRed>) -> Self {
+    pub fn new(cfg: EstacionConfig, red_addr: Addr<ActorRed>, log_global: Arc<Logger>) -> Self {
         let slots_config: Vec<(SlotId, BiciId)> =
             cfg.slots.iter().map(|s| (s.slot_id, s.bici_id)).collect();
 
-        let estado_local = EstadoLocal::new(cfg.estacion_id);
+        let log = log_global.clone();
+
+        let estado_local = EstadoLocal::new(cfg.estacion_id, log);
         let (alquileres_persistidos, slots_persistidos) = estado_local.leer_estado();
         let mut alquileres_activos = HashMap::new();
         let ahora_unix = match SystemTime::now().duration_since(UNIX_EPOCH) {
@@ -138,6 +144,7 @@ impl ActorCoordinador {
             alquileres_pendientes: HashMap::new(),
             proximo_alquiler_id: cfg.estacion_id * ALQUILERES_POR_ESTACION,
             red_addr,
+            log_global,
             pagos_online: false,
             offline: false,
             estaciones_conocidas: cfg.estaciones,
@@ -206,7 +213,7 @@ impl ActorCoordinador {
                 bici_id: estado.bici_id,
                 token_preauth,
             }));
-        println!("usuario reservó bici: {}", estado.bici_id);
+        println!("Usuario reservó bici: {}", estado.bici_id);
         self.actualizar_estado();
     }
 
@@ -311,10 +318,10 @@ impl ActorCoordinador {
                 .map(|(_, token, user_id, ts)| (info.station_id, token.clone(), *user_id, *ts))
         });
         let Some((estacion_id, token, user_id, timestamp_inicio)) = dueno else {
-            println!(
+            self.log_global.info(&format!(
                 "DevolverBiciRemota: no se encontró dueño para bici {}, guardando pendiente",
                 bici_id
-            );
+            ));
             self.devoluciones_pendientes_lider.push(bici_id);
             return;
         };
@@ -646,7 +653,7 @@ impl Handler<PagosConectado> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, _msg: PagosConectado, _ctx: &mut Context<Self>) {
         self.pagos_online = true;
-        println!("ESTACION {}: pagos conectado", self.estacion_id);
+        self.log_global.info(&format!("ESTACION {}: pagos conectado", self.estacion_id));
     }
 }
 
@@ -654,7 +661,7 @@ impl Handler<PagosDesconectado> for ActorCoordinador {
     type Result = ();
     fn handle(&mut self, _msg: PagosDesconectado, _ctx: &mut Context<Self>) {
         self.pagos_online = false;
-        println!("ESTACION {}: pagos desconectado", self.estacion_id);
+        self.log_global.warning(&format!("ESTACION {}: pagos desconectado", self.estacion_id));
     }
 }
 

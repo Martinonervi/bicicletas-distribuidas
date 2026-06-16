@@ -4,6 +4,8 @@ use tipos::{MsgApp, RespEstacion};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc};
+use logger::Logger;
 
 /// Pide al actor de conexión que envíe una respuesta al cliente.
 #[derive(Message)]
@@ -17,6 +19,7 @@ pub struct ConexionActor {
     writer: Option<OwnedWriteHalf>,
     coord_addr: Addr<ActorCoordinador>,
     writer_tx: Option<Sender<String>>,
+    pub log_global: Arc<Logger>,
 }
 
 impl ConexionActor {
@@ -26,6 +29,7 @@ impl ConexionActor {
     /// - `reader`: mitad de lectura del socket.
     /// - `writer`: mitad de escritura del socket.
     /// - `coord_addr`: dirección del coordinador al que reenviar los mensajes.
+    /// - 'log_global': logger global en estacion.
     ///
     /// # Retorna
     /// - [`ConexionActor`]: actor listo para iniciar.
@@ -33,10 +37,12 @@ impl ConexionActor {
         reader: OwnedReadHalf,
         writer: OwnedWriteHalf,
         coord_addr: Addr<ActorCoordinador>,
+        log_global: Arc<Logger>
     ) -> Self {
         Self {
             reader: Some(reader),
             writer: Some(writer),
+            log_global,
             coord_addr,
             writer_tx: None,
         }
@@ -48,16 +54,25 @@ impl ConexionActor {
 /// # Argumentos
 /// - `writer`: mitad de escritura del socket con el cliente.
 /// - `receiver`: canal por el que llegan los mensajes ya serializados.
-async fn tarea_escritura(mut writer: OwnedWriteHalf, mut receiver: Receiver<String>) {
+/// - 'log_global': logger global en estacion.
+async fn tarea_escritura(
+    mut writer: OwnedWriteHalf,
+    mut receiver: Receiver<String>,
+    log_global: Arc<Logger>,
+) {
     while let Some(msg) = receiver.recv().await {
-        if writer
-            .write_all(format!("{}\n", msg).as_bytes())
-            .await
-            .is_err()
-        {
+        if writer.write_all(msg.as_bytes()).await.is_err() {
+            log_global.error("Error al escribir el mensaje en el socket.");
+            break;
+        }
+
+        if writer.write_all(b"\n").await.is_err() {
+            log_global.error("Error al escribir el delimitador de línea.");
             break;
         }
     }
+
+    log_global.warning("Tarea de escritura finalizada, cerrando canal.");
 }
 
 /// Lee los mensajes del cliente, los deserializa y los reenvía al coordinador.
@@ -66,17 +81,19 @@ async fn tarea_escritura(mut writer: OwnedWriteHalf, mut receiver: Receiver<Stri
 /// - `reader`: mitad de lectura del socket con el cliente.
 /// - `coord`: dirección del coordinador al que reenviar los mensajes.
 /// - `self_addr`: dirección de este actor de conexión, para que el coordinador responda.
+/// - 'log_global': logger global en estacion.
 async fn tarea_lectura(
     reader: OwnedReadHalf,
     coord: Addr<ActorCoordinador>,
     self_addr: Addr<ConexionActor>,
+    log_global: Arc<Logger>,
 ) {
     let mut lines = BufReader::new(reader).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         let msg: MsgApp = match serde_json::from_str(&line) {
             Ok(m) => m,
             Err(e) => {
-                eprintln!("Error deserializando: {e}");
+                log_global.error(&format!("Error deserializando: {e}"));
                 continue;
             }
         };
@@ -119,14 +136,19 @@ impl Actor for ConexionActor {
         self.writer_tx = Some(sender);
 
         let (Some(writer), Some(reader)) = (self.writer.take(), self.reader.take()) else {
-            //eprintln!("ESTACION {}: error al iniciar conexión: writer/reader no disponibles", self.estacion_id);
+            self.log_global.error("Error al iniciar conexión: writer/reader no disponibles");
             return;
         };
-        tokio::spawn(tarea_escritura(writer, receiver));
+
+        let log_write = self.log_global.clone();
+        let log_read = self.log_global.clone();
+
+        tokio::spawn(tarea_escritura(writer, receiver, log_write));
         tokio::spawn(tarea_lectura(
             reader,
             self.coord_addr.clone(),
             ctx.address(),
+            log_read
         ));
     }
 }
@@ -139,7 +161,7 @@ impl Handler<EnviarRespuesta> for ConexionActor {
                 Ok(json) => {
                     let _ = tx.try_send(json);
                 }
-                Err(e) => eprintln!("Error serializando respuesta: {}", e),
+                Err(e) => self.log_global.error(&format!("Error serializando respuesta: {}", e)),
             }
         }
     }

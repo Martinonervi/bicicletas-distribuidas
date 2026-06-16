@@ -26,6 +26,7 @@
   - [Commit de dos fases](#2-commit-de-dos-fases)
 - [Casos de interés](#casos-de-interés)
 - [Decisiones de diseño y alternativas consideradas](#decisiones-de-diseño-y-alternativas-consideradas)
+- [Ejecución](#ejecución)
 
 
 ---
@@ -727,4 +728,55 @@ El diseño original tenía un proceso servidor central independiente que manten�
 
 ---
 
+## Ejecución
 
+### Levantar el sistema
+
+Abrir una terminal por proceso, en este orden:
+
+**1. Servicio de pagos**
+```bash
+cargo run -p pagos
+```
+
+**2. Estaciones** (una terminal por estación)
+```bash
+cargo run -p estacion -- estacion/src/config/est_01.json
+cargo run -p estacion -- estacion/src/config/est_02.json
+cargo run -p estacion -- estacion/src/config/est_03.json
+cargo run -p estacion -- estacion/src/config/est_04.json
+```
+
+La estación con el ID más alto asume el liderazgo inicial vía Bully.
+
+**3. App de usuario**
+```bash
+# cargo run -p app -- <user_id> <latitud> <longitud>
+cargo run -p app -- 1 0.0 0.0
+```
+
+### Comandos disponibles por stdin en cada estación
+
+| Comando | Descripción |
+|---|---|
+| `offline` | Simula pérdida de conectividad |
+| `online` | Recupera la conectividad |
+| `bici_detectada <slot_id> <bici_id>` | Simula una bici acercándose físicamente al slot |
+
+### Opciones disponibles en la app
+
+Una vez iniciada, la app muestra un menú interactivo:
+
+| Opción | Descripción                                                                     |
+|---|---------------------------------------------------------------------------------|
+| `1` | Consultar disponibilidad de estaciones cercanas (luego pide latitud y longitud) |
+| `2` | Alquilar una bici (solicita slot_id)                                            |
+| `3` | Devolver la bici activa (solicita slot_id destino)                              |
+
+### Correr los tests
+
+```bash
+cargo test
+```
+
+---

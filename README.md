@@ -1,6 +1,9 @@
-# Trabajo Práctico 1 - Sistema de alquiler de bicicletas
-### Programación Concurrente — 1C2026 — Grupo Aura/Galarza fonda
-### Integrantes:
+# Sistema de alquiler de bicicletas distribuido
+
+> Trabajo práctico de la materia **Programación Concurrente** (FIUBA - UBA), 1C2026.
+> Implementado con el modelo de actores en Rust, con elección de líder (Bully) y commit de dos fases.
+
+### Integrantes
 
 - Martino Nervi - 111829
 - Francisco Serrano - 111813
